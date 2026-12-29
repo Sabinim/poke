@@ -466,11 +466,19 @@
       throw new Error('Não foi possível identificar o estado atual do modo otimizado.');
     }
 
-    // Fecha as configurações depois de confirmar o estado final.
-    const engrenagemFechar = document.querySelector('#btn-config');
-    if (engrenagemFechar && engrenagemFechar.getClientRects().length) {
-      engrenagemFechar.click();
-      await new Promise(resolve => setTimeout(resolve, 250));
+    // Fecha o modal de configurações pelo botão X do próprio jogo.
+    // O seletor #modal-fechar foi confirmado no HTML do PokeIdle.
+    let botaoFechar = document.querySelector('#modal-fechar');
+    if (botaoFechar && botaoFechar.getClientRects().length) {
+      botaoFechar.click();
+      await new Promise(resolve => setTimeout(resolve, 350));
+    } else {
+      // Compatibilidade: tenta fechar pela engrenagem caso o X não esteja disponível.
+      const engrenagemFechar = document.querySelector('#btn-config');
+      if (engrenagemFechar && engrenagemFechar.getClientRects().length) {
+        engrenagemFechar.click();
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
     }
     return resultado;
   }
