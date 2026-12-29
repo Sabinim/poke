@@ -16,6 +16,11 @@ const particaoPermitida = (p) => /^persist:(?:conta[1-4]|grupo\d+_conta[1-4])$/.
 app.on('web-contents-created', (_e, contents) => {
   contents.setBackgroundThrottling(true);
 
+  // Limita cada tela do jogo a 20 FPS para reduzir o trabalho de renderização.
+  contents.on('did-attach-webview', (_event, guestContents) => {
+    try { guestContents.setFrameRate(20); } catch {}
+  });
+
   contents.on('will-attach-webview', (ev, wp, params) => {
     delete wp.preload;
     Object.assign(wp, {
