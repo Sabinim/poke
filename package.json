@@ -1,9 +1,13 @@
 {
-  "name": "pokeidle4",
-  "version": "1.0.0",
-  "description": "4 contas de pokeidle.io em uma janela",
+  "name": "pokeidle-multicontas",
+  "version": "2.0.0",
+  "description": "Gerenciador PokeIdle com grupos dinâmicos de quatro contas",
   "main": "main.js",
   "private": true,
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "43.7.7" }
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "43.7.7"
+  }
 }
