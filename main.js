@@ -34,14 +34,14 @@ function salvarConfiguracoesProxy() {
   fs.writeFileSync(arquivoProxy(), safeStorage.encryptString(JSON.stringify(configuracoesProxy || {})));
 }
 function validarProxy(grupoId, proxy) {
-  if (!/^\\d{1,8}$/.test(String(grupoId))) throw new Error('Grupo inválido.');
+  if (!/^\d{1,8}$/.test(String(grupoId))) throw new Error('Grupo inválido.');
   if (!proxy || typeof proxy !== 'object') throw new Error('Configuração de proxy inválida.');
   if (!proxy.enabled) return { enabled: false, type: 'http', host: '', port: '', username: '', password: '' };
   const type = String(proxy.type || '').toLowerCase();
   if (!['http', 'https', 'socks5'].includes(type)) throw new Error('Tipo de proxy inválido.');
   const host = String(proxy.host || '').trim();
   const port = Number(proxy.port);
-  if (!host || !/^[a-zA-Z0-9.:[\\]-]+$/.test(host)) throw new Error('Informe um endereço de proxy válido.');
+  if (!host || !/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('Informe um endereço de proxy válido. Use domínio ou IP IPv4.');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('A porta deve estar entre 1 e 65535.');
   const username = String(proxy.username || ''), password = String(proxy.password || '');
   if ((username && !password) || (!username && password)) throw new Error('Preencha usuário e senha juntos.');
