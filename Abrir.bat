@@ -1,0 +1,18 @@
+@echo off
+cd /d "%~dp0"
+if not exist "package.json" (
+  echo Extraia o zip primeiro: botao direito no zip, "Extrair tudo", e abra o Abrir.bat da pasta extraida.
+  pause
+  exit /b
+)
+where npm >nul 2>nul || (
+  echo Instale o Node.js LTS em https://nodejs.org e abra este arquivo de novo.
+  pause
+  exit /b
+)
+if not exist "node_modules\electron\cli.js" (
+  echo Instalando. Na primeira vez demora alguns minutos...
+  call npm install --no-audit --no-fund
+)
+node "node_modules\electron\cli.js" .
+if %errorlevel% neq 0 pause

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PokeIdle 4</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { height: 100vh; display: flex; flex-direction: column; background: #0d1117; color: #e6edf3; font: 13px system-ui, sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+  header b { margin-right: auto; }
+  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  button:hover { background: #30363d; }
+  #grade { flex: 1; min-height: 0; position: relative; display: grid; gap: 4px; padding: 0 4px 4px;
+           grid-template-columns: 2fr 1fr; grid-template-rows: repeat(3, 1fr); }
+  #grade .painel:first-child { grid-row: 1 / 4; border-color: #d29922; }
+  #grade.iguais { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  #grade.iguais .painel:first-child { grid-row: auto; }
+  .painel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #30363d; border-radius: 6px; overflow: hidden; background: #0d1117; }
+  /* amplia por cima dos outros sem esconde-los, para o jogo continuar rodando */
+  .painel.ampliado { position: absolute; inset: 0 4px 4px; z-index: 5; }
+  .barra { display: flex; gap: 4px; align-items: center; padding: 3px 6px; background: #161b22; }
+  .barra input { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; font-weight: 600; }
+  webview { flex: 1; min-height: 0; }
+  #info { position: absolute; inset: 0; z-index: 10; background: #0d1117; overflow: auto; padding: 8px;
+          display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
+  #info[hidden] { display: none; }
+  .cartao { border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .cartao:first-child { border-color: #d29922; }
+  .cartao pre { font: 12px ui-monospace, monospace; white-space: pre-wrap; color: #9da7b3; }
+</style>
+</head>
+<body>
+<header>
+  <b>PokeIdle · 1 principal + 3</b>
+  <button id="modo">Só informações</button>
+  <button id="diag">Copiar diagnóstico</button>
+  <button id="layout">Mudar layout</button>
+  <button id="todos">Recarregar todas</button>
+</header>
+<div style="flex:1;min-height:0;position:relative;display:flex;flex-direction:column">
+  <main id="grade"></main>
+  <div id="info" hidden></div>
+</div>
+<script src="leitor.js"></script>
+<script>
+  const URL_JOGO = 'https://pokeidle.io/app';
+  const grade = document.getElementById('grade');
+  const ler = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const paineis = [];
+
+  for (let i = 1; i <= 4; i++) {
+    const el = document.createElement('section');
+    el.className = 'painel';
+    el.innerHTML = `
+      <div class="barra">
+        <input maxlength="30" title="Clique para renomear">
+        <button data-a="menos" title="Diminuir zoom">−</button>
+        <button data-a="mais" title="Aumentar zoom">+</button>
+        <button data-a="som">Som ligado</button>
+        <button data-a="recarregar">Recarregar</button>
+        <button data-a="ampliar">Ampliar</button>
+      </div>
+      <webview src="${URL_JOGO}" partition="persist:conta${i}" allowpopups></webview>`;
+    grade.appendChild(el);
+
+    const wv = el.querySelector('webview');
+    const nome = el.querySelector('input');
+    nome.value = ler('nome' + i, i === 1 ? 'Principal' : 'Secundária ' + (i - 1));
+    nome.onchange = () => gravar('nome' + i, nome.value);
+
+    let zoom = +ler('zoom' + i, i === 1 ? '0.9' : '0.6'), mudo = false, pronto = false;
+    const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
+    wv.addEventListener('dom-ready', () => { pronto = true; aplicarZoom(); wv.setAudioMuted(mudo); });
+
+    el.querySelector('.barra').onclick = (e) => {
+      const a = e.target.dataset.a;
+      if (a === 'menos' || a === 'mais') {
+        zoom = Math.min(1.5, Math.max(0.3, +(zoom + (a === 'mais' ? 0.1 : -0.1)).toFixed(1)));
+        gravar('zoom' + i, zoom); aplicarZoom();
+      }
+      if (a === 'som' && pronto) { mudo = !mudo; wv.setAudioMuted(mudo); e.target.textContent = mudo ? 'Mudo' : 'Som ligado'; }
+      if (a === 'recarregar' && pronto) wv.reload();
+      if (a === 'ampliar') {
+        const liga = !el.classList.contains('ampliado');
+        paineis.forEach((p) => { p.el.classList.remove('ampliado'); p.el.querySelector('[data-a=ampliar]').textContent = 'Ampliar'; });
+        el.classList.toggle('ampliado', liga);
+        e.target.textContent = liga ? 'Voltar' : 'Ampliar';
+      }
+    };
+    paineis.push({ el, wv, nome, pronto: () => pronto, recarregar: () => { if (pronto) wv.reload(); } });
+  }
+
+  grade.classList.toggle('iguais', ler('layout', '') === 'iguais');
+  document.getElementById('layout').onclick = () => gravar('layout', grade.classList.toggle('iguais') ? 'iguais' : 'principal');
+  document.getElementById('todos').onclick = () => paineis.forEach((p) => p.recarregar());
+
+  // modo informacoes: o quadro cobre os jogos sem escondê-los, entao eles continuam rodando
+  const info = document.getElementById('info');
+  const lerConta = async (p) => { try { return p.pronto() ? await p.wv.executeJavaScript('(' + lerTela + ')()') : null; } catch { return null; } };
+  const novo = (tag, texto, pai) => { const e = document.createElement(tag); e.textContent = texto; pai.appendChild(e); return e; };
+  let lendo = false;
+  async function atualizar() {
+    if (info.hidden || lendo) return;
+    lendo = true;
+    const dados = await Promise.all(paineis.map(lerConta));
+    info.replaceChildren();
+    dados.forEach((d, i) => {
+      const p = paineis[i], c = novo('div', '', info);
+      c.className = 'cartao';
+      novo('b', p.nome.value + (d && d.nick ? ' · ' + d.nick : ''), c);
+      if (!d || !d.nivel) novo('div', 'Sem dados: entre na conta.', c);
+      else {
+        novo('div', 'Nv ' + d.nivel + (d.xp ? ' (' + d.xp + ')' : '') + ' · Gold ' + (d.gold || '?'), c);
+        const s = d.sessao;
+        if (!s) novo('div', 'Para ver XP/h e gold/h, abra "Estatísticas da sessão" nesta conta.', c);
+        else {
+          novo('div', 'Sessão: ' + s.tempo, c);
+          [['XP treinador', s.xpTreinador], ['XP pokémon', s.xpPokemon], ['Gold', s.gold], ['Abatidos', s.abatidos],
+           ['Capturas', s.capturas], ['Lucro líquido', s.lucro]].forEach(([r, v]) => {
+            if (v) novo('div', r + ': ' + v.total + (v.hora ? ' (' + v.hora + ')' : ''), c);
+          });
+          novo('div', 'Shiny: ' + (s.vistos || '?') + ' vistos · ' + (s.capturados || '?') + ' capturados', c);
+        }
+        novo('div', 'Hunt: ' + (d.hunt || 'fora de hunt'), c);
+        novo('div', 'Bolas ' + (d.bolas || '?') + ' · Poções ' + (d.pocoes || '?') + ' · Revives ' + (d.revives || '?'), c);
+        novo('pre', d.equipe.join('\n'), c);
+      }
+      novo('button', 'Ver jogo', c).onclick = () => {
+        mostrar(false);
+        if (!p.el.classList.contains('ampliado')) p.el.querySelector('[data-a=ampliar]').click();
+      };
+    });
+    lendo = false;
+  }
+  function mostrar(sim) {
+    info.hidden = !sim;
+    document.getElementById('modo').textContent = sim ? 'Ver jogos' : 'Só informações';
+    atualizar();
+  }
+  document.getElementById('modo').onclick = () => mostrar(info.hidden);
+  setInterval(atualizar, 3000);
+  document.getElementById('diag').onclick = async (e) => {
+    const d = await lerConta(paineis[0]);
+    await navigator.clipboard.writeText(JSON.stringify(d, null, 2));
+    e.target.textContent = 'Copiado';
+    setTimeout(() => { e.target.textContent = 'Copiar diagnóstico'; }, 2000);
+  };
+</script>
+</body>
+</html>

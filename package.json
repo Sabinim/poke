@@ -1,0 +1,9 @@
+{
+  "name": "pokeidle4",
+  "version": "1.0.0",
+  "description": "4 contas de pokeidle.io em uma janela",
+  "main": "main.js",
+  "private": true,
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "43.7.7" }
+}
