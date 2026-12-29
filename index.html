@@ -57,6 +57,8 @@
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
   const paineis = [];
+  // Usa como escala inicial o zoom atual da conta principal.
+  const zoomPadrao = ler('zoom1', '0.9');
   let gruposIds;
   try {
     const salvo = JSON.parse(ler('gruposIds', '["1"]'));
@@ -105,7 +107,7 @@
     wv.setAttribute('allowpopups', '');
     el.appendChild(wv);
 
-    let zoom = +ler('zoom' + sufixo, '0.9');
+    let zoom = +ler('zoom' + sufixo, zoomPadrao);
     let mudo = false;
     let pronto = false;
     const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
