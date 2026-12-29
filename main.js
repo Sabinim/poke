@@ -46,6 +46,20 @@ else {
     });
     win.maximize();
     win.loadFile(path.join(__dirname, 'index.html'));
+
+    // uso do computador: soma todos os processos do app e manda o texto para o topo da janela
+    const os = require('os');
+    const gb = (bytes) => (bytes / 1073741824).toFixed(1).replace('.', ',');
+    setInterval(() => {
+      if (win.isDestroyed()) return;
+      const m = app.getAppMetrics();
+      const cpu = m.reduce((s, p) => s + p.cpu.percentCPUUsage, 0);
+      // privateBytes (Windows) nao conta duas vezes a memoria dividida entre processos; vem em KB
+      const ram = m.reduce((s, p) => s + (p.memory.privateBytes || p.memory.workingSetSize), 0) * 1024;
+      const texto = 'App: CPU ' + cpu.toFixed(1).replace('.', ',') + '% · RAM ' + gb(ram) + ' GB  |  PC: RAM ' +
+        gb(os.totalmem() - os.freemem()) + ' de ' + gb(os.totalmem()) + ' GB';
+      win.webContents.executeJavaScript('{const e=document.getElementById("uso");if(e)e.textContent=' + JSON.stringify(texto) + '}').catch(() => {});
+    }, 2000);
   });
   app.on('window-all-closed', () => app.quit());
 }
