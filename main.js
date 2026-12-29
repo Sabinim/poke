@@ -94,9 +94,10 @@ app.on('login', (event, webContents, details, authInfo, callback) => {
 app.on('web-contents-created', (_e, contents) => {
   contents.setBackgroundThrottling(true);
 
-  // Limita cada tela do jogo a 20 FPS para reduzir o trabalho de renderização.
+  // Define 15 FPS como teto adicional do compositor; o limite principal dos callbacks
+  // requestAnimationFrame de cada jogo é aplicado no index.html do gerenciador.
   contents.on('did-attach-webview', (_event, guestContents) => {
-    try { guestContents.setFrameRate(20); } catch {}
+    try { guestContents.setFrameRate(15); } catch {}
   });
 
   contents.on('will-attach-webview', (ev, wp, params) => {
