@@ -10,6 +10,8 @@
   header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 8px; background: #0d1117; }
   header b { margin-right: auto; }
   #uso { color: #9da7b3; font-variant-numeric: tabular-nums; }
+  #fpsResumo { color: #7ee787; font-size: 11px; font-variant-numeric: tabular-nums; max-width: 42vw; overflow-wrap: anywhere; }
+  .fps-conta { color: #7ee787; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
   button:hover { background: #30363d; }
   button.perigo { color: #ff7b72; }
@@ -52,6 +54,7 @@
 <header>
   <b>PokeIdle · Grupos de contas</b>
   <span id="uso">Medindo uso...</span>
+  <span id="fpsResumo">FPS: aguardando contas...</span>
   <button id="adicionar">+ Adicionar grupo</button>
   <button id="modo">Só informações</button>
   <button id="diag">Copiar diagnóstico</button>
@@ -126,6 +129,10 @@
     barra.appendChild(nome);
     barra.appendChild(criarBotao('−', 'menos', 'Diminuir zoom'));
     barra.appendChild(criarBotao('+', 'mais', 'Aumentar zoom'));
+    const fpsBadge = document.createElement('span');
+    fpsBadge.className = 'fps-conta';
+    fpsBadge.textContent = 'FPS: --';
+    barra.appendChild(fpsBadge);
     const somBtn = criarBotao('Som ligado', 'som');
     barra.appendChild(somBtn);
     barra.appendChild(criarBotao('Recarregar', 'recarregar'));
@@ -144,7 +151,28 @@
     let iniciado = false;
     const iniciar = () => { if (!iniciado) { iniciado = true; wv.setAttribute('src', URL_JOGO); } };
     const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
-    wv.addEventListener('dom-ready', () => { pronto = true; aplicarZoom(); wv.setAudioMuted(mudo); });
+    wv.addEventListener('dom-ready', () => {
+      pronto = true;
+      aplicarZoom();
+      wv.setAudioMuted(mudo);
+      wv.executeJavaScript(`(() => {
+        if (window.__pokeFpsMonitorAtivo) return;
+        window.__pokeFpsMonitorAtivo = true;
+        let quadros = 0;
+        let inicio = performance.now();
+        window.__pokeFpsAtual = 0;
+        const medir = (agora) => {
+          quadros++;
+          if (agora - inicio >= 1000) {
+            window.__pokeFpsAtual = Math.round(quadros * 1000 / (agora - inicio));
+            quadros = 0;
+            inicio = agora;
+          }
+          requestAnimationFrame(medir);
+        };
+        requestAnimationFrame(medir);
+      })()`).catch(() => {});
+    });
     barra.addEventListener('click', (e) => {
       const a = e.target.dataset.a;
       if (a === 'menos' || a === 'mais') {
@@ -170,7 +198,7 @@
     });
 
     const painel = {
-      el, wv, nome, grupoId, slot, principal, sufixo,
+      el, wv, nome, grupoId, slot, principal, sufixo, fpsBadge, fps: null,
       pronto: () => pronto,
       iniciar,
       recarregar: () => { if (pronto) wv.reload(); else iniciar(); }
@@ -303,6 +331,44 @@
   });
 
 
+
+  const fpsResumo = document.getElementById('fpsResumo');
+  let medindoFps = false;
+  async function atualizarFPS() {
+    if (medindoFps) return;
+    medindoFps = true;
+    try {
+      for (const painel of paineis) {
+        if (!painel.pronto()) {
+          painel.fps = null;
+          painel.fpsBadge.textContent = 'FPS: --';
+          continue;
+        }
+        try {
+          const valor = await painel.wv.executeJavaScript('window.__pokeFpsAtual ?? null');
+          painel.fps = Number.isFinite(valor) ? valor : null;
+          painel.fpsBadge.textContent = painel.fps === null ? 'FPS: --' : 'FPS: ' + painel.fps;
+        } catch {
+          painel.fps = null;
+          painel.fpsBadge.textContent = 'FPS: --';
+        }
+      }
+      const medidos = paineis.filter(p => Number.isFinite(p.fps));
+      if (!medidos.length) {
+        fpsResumo.textContent = 'FPS: aguardando contas...';
+      } else {
+        const media = medidos.reduce((s, p) => s + p.fps, 0) / medidos.length;
+        const minimo = Math.min(...medidos.map(p => p.fps));
+        const detalhe = medidos.map(p => 'G' + p.grupoId + '/' + p.nome.value + ' ' + p.fps).join(' · ');
+        fpsResumo.textContent = 'FPS médio ' + media.toFixed(1) + ' · mínimo ' + minimo + ' · ' + detalhe;
+        fpsResumo.title = 'Medição aproximada de callbacks requestAnimationFrame por segundo; não é uma leitura direta do contador de FPS da GPU.';
+      }
+    } finally {
+      medindoFps = false;
+    }
+  }
+  setInterval(atualizarFPS, 2500);
+
   // Ativa o modo otimizado nas contas abertas, uma por vez.
   async function ativarModoOtimizadoNaPagina() {
     const aguardar = async (seletor, timeout = 8000, exigirVisivel = false) => {
@@ -329,16 +395,31 @@
 
     const toggle = await aguardar('#cfg-otimizado', 8000, true);
     const estado = toggle.getAttribute('aria-checked');
-    if (estado === 'true') return 'ja_ativo';
-    if (estado !== 'false') throw new Error('Não foi possível identificar o estado atual do modo otimizado.');
-
-    toggle.click();
-    const inicio = Date.now();
-    while (Date.now() - inicio < 4000) {
-      if (toggle.getAttribute('aria-checked') === 'true') return 'ativado';
-      await new Promise(resolve => setTimeout(resolve, 100));
+    let resultado;
+    if (estado === 'true') {
+      resultado = 'ja_ativo';
+    } else if (estado === 'false') {
+      toggle.click();
+      const inicio = Date.now();
+      while (Date.now() - inicio < 4000) {
+        if (toggle.getAttribute('aria-checked') === 'true') {
+          resultado = 'ativado';
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      if (!resultado) throw new Error('O jogo não confirmou a ativação do modo otimizado.');
+    } else {
+      throw new Error('Não foi possível identificar o estado atual do modo otimizado.');
     }
-    throw new Error('O jogo não confirmou a ativação do modo otimizado.');
+
+    // Fecha as configurações depois de confirmar o estado final.
+    const engrenagemFechar = document.querySelector('#btn-config');
+    if (engrenagemFechar && engrenagemFechar.getClientRects().length) {
+      engrenagemFechar.click();
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    return resultado;
   }
 
   const botaoOtimizado = document.getElementById('otimizado');
