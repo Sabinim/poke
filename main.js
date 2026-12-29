@@ -14,6 +14,8 @@ const abreFora = (url) => { if (/^https:\/\//i.test(url)) shell.openExternal(url
 const particaoPermitida = (p) => /^persist:(?:conta[1-4]|grupo\d+_conta[1-4])$/.test(p || '');
 
 app.on('web-contents-created', (_e, contents) => {
+  contents.setBackgroundThrottling(true);
+
   contents.on('will-attach-webview', (ev, wp, params) => {
     delete wp.preload;
     Object.assign(wp, {
@@ -21,7 +23,7 @@ app.on('web-contents-created', (_e, contents) => {
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
-      backgroundThrottling: false
+      backgroundThrottling: true
     });
     if (!permitido(params.src) || !particaoPermitida(params.partition)) {
       ev.preventDefault();
@@ -74,7 +76,7 @@ else {
         contextIsolation: true,
         sandbox: true,
         webSecurity: true,
-        backgroundThrottling: false
+        backgroundThrottling: true
       }
     });
     win.maximize();
@@ -92,7 +94,7 @@ else {
       win.webContents.executeJavaScript(
         '{const e=document.getElementById("uso");if(e)e.textContent=' + JSON.stringify(texto) + '}'
       ).catch(() => {});
-    }, 2000);
+    }, 5000);
   });
 
   app.on('window-all-closed', () => app.quit());
