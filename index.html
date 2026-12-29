@@ -328,9 +328,11 @@
         const c = novo('div', '', info);
         c.className = 'cartao' + (p.principal ? ' principal' : '');
         novo('b', 'Grupo ' + p.grupoId + ' · ' + p.nome.value + (d && d.nick ? ' · ' + d.nick : ''), c);
-        if (!d || !d.nivel) novo('div', 'Sem dados: entre na conta.', c);
+        const temDadosDaConta = !!(d && (d.nivel || d.hunt || d.bolas || d.pocoes || (d.equipe && d.equipe.length)));
+        if (!temDadosDaConta) novo('div', 'Sem dados da conta. Verifique se o jogo terminou de carregar.', c);
         else {
-          novo('div', 'Nv ' + d.nivel + (d.xp ? ' (' + d.xp + ')' : '') + ' · Gold ' + (d.gold || '?'), c);
+          if (!d.nivel) novo('div', 'Conta conectada · perfil não identificado pelo leitor.', c);
+          else novo('div', 'Nv ' + d.nivel + (d.xp ? ' (' + d.xp + ')' : '') + ' · Gold ' + (d.gold || '?'), c);
           const s = d.sessao;
           if (!s) novo('div', 'Para ver XP/h e gold/h, abra "Estatísticas da sessão" nesta conta.', c);
           else {
