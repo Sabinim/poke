@@ -158,6 +158,61 @@
       wv.executeJavaScript(`(() => {
         if (window.__pokeFpsMonitorAtivo) return;
         window.__pokeFpsMonitorAtivo = true;
+
+        // Limita os callbacks de animação deste webview a aproximadamente 15 FPS.
+        const fpsLimite = 15;
+        const intervalo = 1000 / fpsLimite;
+        const rafOriginal = window.requestAnimationFrame.bind(window);
+        const cancelarOriginal = window.cancelAnimationFrame.bind(window);
+        const fila = new Map();
+        let proximoId = 0;
+        let agendado = false;
+        let temporizador = null;
+        let idNativo = null;
+        let ultimoQuadro = performance.now();
+
+        const agendarQuadro = () => {
+          if (agendado) return;
+          agendado = true;
+          const espera = Math.max(0, intervalo - (performance.now() - ultimoQuadro));
+          temporizador = setTimeout(() => {
+            temporizador = null;
+            idNativo = rafOriginal((timestamp) => {
+              agendado = false;
+              idNativo = null;
+              ultimoQuadro = performance.now();
+              const callbacks = Array.from(fila.values());
+              fila.clear();
+              callbacks.forEach(callback => {
+                try { callback(timestamp); }
+                catch (erro) { setTimeout(() => { throw erro; }, 0); }
+              });
+              if (fila.size) agendarQuadro();
+            });
+          }, espera);
+        };
+
+        window.requestAnimationFrame = (callback) => {
+          if (typeof callback !== 'function') throw new TypeError('O callback precisa ser uma função.');
+          const id = ++proximoId;
+          fila.set(id, callback);
+          agendarQuadro();
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => {
+          fila.delete(id);
+          if (!fila.size && agendado && temporizador !== null) {
+            clearTimeout(temporizador);
+            temporizador = null;
+            agendado = false;
+          }
+          if (!fila.size && idNativo !== null) {
+            cancelarOriginal(idNativo);
+            idNativo = null;
+            agendado = false;
+          }
+        };
+
         let quadros = 0;
         let inicio = performance.now();
         window.__pokeFpsAtual = 0;
@@ -168,9 +223,9 @@
             quadros = 0;
             inicio = agora;
           }
-          requestAnimationFrame(medir);
+          window.requestAnimationFrame(medir);
         };
-        requestAnimationFrame(medir);
+        window.requestAnimationFrame(medir);
       })()`).catch(() => {});
     });
     barra.addEventListener('click', (e) => {
@@ -353,15 +408,13 @@
           painel.fpsBadge.textContent = 'FPS: --';
         }
       }
-      const medidos = paineis.filter(p => Number.isFinite(p.fps));
+      const medidos = paineis.filter(p => Number.isFinite(p.fps) && p.fps > 0);
       if (!medidos.length) {
-        fpsResumo.textContent = 'FPS: aguardando contas...';
+        fpsResumo.textContent = 'FPS médio: aguardando contas...';
       } else {
         const media = medidos.reduce((s, p) => s + p.fps, 0) / medidos.length;
-        const minimo = Math.min(...medidos.map(p => p.fps));
-        const detalhe = medidos.map(p => 'G' + p.grupoId + '/' + p.nome.value + ' ' + p.fps).join(' · ');
-        fpsResumo.textContent = 'FPS médio ' + media.toFixed(1) + ' · mínimo ' + minimo + ' · ' + detalhe;
-        fpsResumo.title = 'Medição aproximada de callbacks requestAnimationFrame por segundo; não é uma leitura direta do contador de FPS da GPU.';
+        fpsResumo.textContent = 'FPS médio: ' + media.toFixed(1);
+        fpsResumo.title = 'Média dos webviews que estão executando animações. Cada conta tem limite aproximado de 15 FPS; a medição não é uma leitura direta do contador de FPS da GPU.';
       }
     } finally {
       medindoFps = false;
