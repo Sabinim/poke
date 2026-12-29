@@ -22,7 +22,7 @@ if exist "%TMPD%" rmdir /s /q "%TMPD%"
 mkdir "%TMPD%" || goto erro
 
 echo Baixando a versao mais recente do GitHub...
-for %%f in (index.html leitor.js main.js package.json Abrir.bat) do (
+for %%f in (index.html leitor.js main.js preload.js package.json Abrir.bat) do (
   echo   - %%f
   curl -fLsS --retry 3 --connect-timeout 15 "%BASE%/%%f" -o "%TMPD%\%%f" || goto erro
   if not exist "%TMPD%\%%f" goto erro
@@ -32,12 +32,12 @@ for %%f in (index.html leitor.js main.js package.json Abrir.bat) do (
 echo.
 echo Criando copia de seguranca dos arquivos atuais...
 mkdir "%BACKUP%" || goto erro
-for %%f in (index.html leitor.js main.js package.json Abrir.bat) do (
+for %%f in (index.html leitor.js main.js preload.js package.json Abrir.bat) do (
   if exist "%%f" copy /y "%%f" "%BACKUP%\%%f" >nul
 )
 
 echo Aplicando atualizacao...
-for %%f in (index.html leitor.js main.js package.json Abrir.bat) do (
+for %%f in (index.html leitor.js main.js preload.js package.json Abrir.bat) do (
   copy /y "%TMPD%\%%f" "%%f" >nul || goto restaurar
 )
 
@@ -58,7 +58,7 @@ exit /b 0
 :restaurar
 echo.
 echo ERRO ao aplicar os arquivos. Tentando restaurar a versao anterior...
-for %%f in (index.html leitor.js main.js package.json Abrir.bat) do (
+for %%f in (index.html leitor.js main.js preload.js package.json Abrir.bat) do (
   if exist "%BACKUP%\%%f" copy /y "%BACKUP%\%%f" "%%f" >nul
 )
 echo A restauracao foi executada. Confira os arquivos antes de abrir o app.

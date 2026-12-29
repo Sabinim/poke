@@ -1,5 +1,6 @@
-const { app, BrowserWindow, shell, session } = require('electron');
+const { app, BrowserWindow, shell, session, ipcMain, safeStorage } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 app.commandLine.appendSwitch('log-level', '3');
 
@@ -12,6 +13,83 @@ const permitido = (url) => {
 };
 const abreFora = (url) => { if (/^https:\/\//i.test(url)) shell.openExternal(url); };
 const particaoPermitida = (p) => /^persist:(?:conta[1-4]|grupo\d+_conta[1-4])$/.test(p || '');
+
+
+const credenciaisProxyPorSessao = new Map();
+let configuracoesProxy = null;
+const arquivoProxy = () => path.join(app.getPath('userData'), 'proxies-grupos.enc');
+
+function lerConfiguracoesProxy() {
+  if (configuracoesProxy) return configuracoesProxy;
+  configuracoesProxy = {};
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return configuracoesProxy;
+    configuracoesProxy = JSON.parse(safeStorage.decryptString(fs.readFileSync(arquivoProxy())));
+    if (!configuracoesProxy || typeof configuracoesProxy !== 'object') configuracoesProxy = {};
+  } catch { configuracoesProxy = {}; }
+  return configuracoesProxy;
+}
+function salvarConfiguracoesProxy() {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('O Windows não disponibilizou a criptografia segura para salvar as credenciais do proxy.');
+  fs.writeFileSync(arquivoProxy(), safeStorage.encryptString(JSON.stringify(configuracoesProxy || {})));
+}
+function validarProxy(grupoId, proxy) {
+  if (!/^\d{1,8}$/.test(String(grupoId))) throw new Error('Grupo inválido.');
+  if (!proxy || typeof proxy !== 'object') throw new Error('Configuração de proxy inválida.');
+  if (!proxy.enabled) return { enabled: false, type: 'http', host: '', port: '', username: '', password: '' };
+  const type = String(proxy.type || '').toLowerCase();
+  if (!['http', 'https', 'socks5'].includes(type)) throw new Error('Tipo de proxy inválido.');
+  const host = String(proxy.host || '').trim();
+  const port = Number(proxy.port);
+  if (!host || !/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('Informe um endereço de proxy válido. Use domínio ou IP IPv4.');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('A porta deve estar entre 1 e 65535.');
+  const username = String(proxy.username || ''), password = String(proxy.password || '');
+  if ((username && !password) || (!username && password)) throw new Error('Preencha usuário e senha juntos.');
+  if (type === 'socks5' && (username || password)) throw new Error('O SOCKS5 do Electron não aceita autenticação por usuário e senha. Use SOCKS5 sem autenticação ou escolha HTTP/HTTPS.');
+  return { enabled: true, type, host, port, username, password };
+}
+function particoesDoGrupo(grupoId) {
+  const id = String(grupoId);
+  if (id === '1') return [1,2,3,4].map(n => 'persist:conta' + n);
+  return [1,2,3,4].map(n => 'persist:grupo' + id + '_conta' + n);
+}
+async function aplicarProxyNoGrupo(grupoId, proxy) {
+  await Promise.all(particoesDoGrupo(grupoId).map(async particao => {
+    const sessao = session.fromPartition(particao);
+    if (proxy.enabled) {
+      const esquema = proxy.type === 'socks5' ? 'socks5' : proxy.type;
+      await sessao.setProxy({ mode: 'fixed_servers', proxyRules: esquema + '://' + proxy.host + ':' + proxy.port });
+      if (proxy.username && proxy.password) credenciaisProxyPorSessao.set(sessao, { username: proxy.username, password: proxy.password });
+      else credenciaisProxyPorSessao.delete(sessao);
+    } else {
+      await sessao.setProxy({ mode: 'direct' });
+      credenciaisProxyPorSessao.delete(sessao);
+    }
+    await sessao.closeAllConnections();
+  }));
+}
+ipcMain.handle('proxy:inicializar-grupo', async (_event, grupoId) => {
+  const salvo = lerConfiguracoesProxy()[String(grupoId)] || { enabled:false, type:'http', host:'', port:'', username:'', password:'' };
+  const proxy = validarProxy(grupoId, salvo);
+  await aplicarProxyNoGrupo(grupoId, proxy);
+  return proxy;
+});
+ipcMain.handle('proxy:salvar-grupo', async (_event, grupoId, dados) => {
+  const proxy = validarProxy(grupoId, dados);
+  const configs = lerConfiguracoesProxy();
+  configs[String(grupoId)] = proxy;
+  salvarConfiguracoesProxy();
+  await aplicarProxyNoGrupo(grupoId, proxy);
+  return proxy;
+});
+app.on('login', (event, webContents, details, authInfo, callback) => {
+  if (!authInfo || !authInfo.isProxy || !webContents) return;
+  const credenciais = credenciaisProxyPorSessao.get(webContents.session);
+  if (!credenciais) return;
+  event.preventDefault();
+  if (details && details.firstAuthAttempt === false) callback();
+  else callback(credenciais.username, credenciais.password);
+});
 
 app.on('web-contents-created', (_e, contents) => {
   contents.setBackgroundThrottling(true);
@@ -30,7 +108,7 @@ app.on('web-contents-created', (_e, contents) => {
       webSecurity: true,
       backgroundThrottling: true
     });
-    if (!permitido(params.src) || !particaoPermitida(params.partition)) {
+    if ((params.src && !permitido(params.src)) || !particaoPermitida(params.partition)) {
       ev.preventDefault();
       return;
     }
@@ -76,6 +154,7 @@ else {
       autoHideMenuBar: true,
       backgroundColor: '#0d1117',
       webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
         webviewTag: true,
         nodeIntegration: false,
         contextIsolation: true,
