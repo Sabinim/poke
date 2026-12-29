@@ -56,6 +56,7 @@
   <button id="modo">Só informações</button>
   <button id="diag">Copiar diagnóstico</button>
   <button id="todos">Recarregar todas</button>
+  <button id="otimizado">Ativar modo otimizado em todas</button>
 </header>
 <div id="area">
   <main id="grade"></main>
@@ -299,6 +300,86 @@
     } finally {
       proxySalvar.disabled = false; proxySalvar.textContent = 'Salvar e aplicar';
     }
+  });
+
+
+  // Ativa o modo otimizado nas contas abertas, uma por vez.
+  async function ativarModoOtimizadoNaPagina() {
+    const aguardar = async (seletor, timeout = 8000, exigirVisivel = false) => {
+      const inicio = Date.now();
+      while (Date.now() - inicio < timeout) {
+        const elemento = document.querySelector(seletor);
+        const visivel = elemento && elemento.getClientRects().length > 0;
+        if (elemento && (!exigirVisivel || visivel)) return elemento;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw new Error('Elemento não encontrado ou não visível: ' + seletor);
+    };
+
+    let aba = document.querySelector('#cfg-aba-desempenho');
+    if (!aba || !aba.getClientRects().length) {
+      const engrenagem = await aguardar('#btn-config', 8000, true);
+      engrenagem.click();
+      aba = await aguardar('#cfg-aba-desempenho', 8000, true);
+    }
+
+    if (aba.getAttribute('aria-selected') !== 'true') {
+      aba.click();
+    }
+
+    const toggle = await aguardar('#cfg-otimizado', 8000, true);
+    const estado = toggle.getAttribute('aria-checked');
+    if (estado === 'true') return 'ja_ativo';
+    if (estado !== 'false') throw new Error('Não foi possível identificar o estado atual do modo otimizado.');
+
+    toggle.click();
+    const inicio = Date.now();
+    while (Date.now() - inicio < 4000) {
+      if (toggle.getAttribute('aria-checked') === 'true') return 'ativado';
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('O jogo não confirmou a ativação do modo otimizado.');
+  }
+
+  const botaoOtimizado = document.getElementById('otimizado');
+  botaoOtimizado.addEventListener('click', async () => {
+    const prontas = paineis.filter(p => p.pronto());
+    const naoCarregadas = paineis.length - prontas.length;
+    if (!prontas.length) {
+      alert('Nenhuma conta terminou de carregar. Aguarde os jogos abrirem e tente novamente.');
+      return;
+    }
+    if (!confirm('Ativar o Modo otimizado nas ' + prontas.length + ' contas carregadas? As configurações de cada jogo serão abertas durante o processo.')) return;
+
+    const resumo = { ativadas: 0, jaAtivas: 0, erros: [], naoCarregadas };
+    botaoOtimizado.disabled = true;
+    try {
+      for (let i = 0; i < prontas.length; i++) {
+        const painel = prontas[i];
+        botaoOtimizado.textContent = 'Otimizando ' + (i + 1) + '/' + prontas.length + '...';
+        try {
+          const resultado = await painel.wv.executeJavaScript('(' + ativarModoOtimizadoNaPagina.toString() + ')()');
+          if (resultado === 'ativado') resumo.ativadas++;
+          else if (resultado === 'ja_ativo') resumo.jaAtivas++;
+          else resumo.erros.push('Grupo ' + painel.grupoId + ' · ' + painel.nome.value + ': resposta inesperada');
+        } catch (erro) {
+          resumo.erros.push('Grupo ' + painel.grupoId + ' · ' + painel.nome.value + ': ' + (erro.message || erro));
+        }
+      }
+    } finally {
+      botaoOtimizado.disabled = false;
+      botaoOtimizado.textContent = 'Ativar modo otimizado em todas';
+    }
+
+    const linhas = [
+      'Processo concluído.',
+      'Ativadas agora: ' + resumo.ativadas,
+      'Já estavam ON: ' + resumo.jaAtivas,
+      'Não carregadas: ' + resumo.naoCarregadas,
+      'Falhas: ' + resumo.erros.length
+    ];
+    if (resumo.erros.length) linhas.push('', ...resumo.erros);
+    alert(linhas.join('\\n'));
   });
 
   document.getElementById('adicionar').addEventListener('click', adicionarGrupo);
