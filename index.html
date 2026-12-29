@@ -59,7 +59,7 @@
   <button id="modo">Só informações</button>
   <button id="diag">Copiar diagnóstico</button>
   <button id="todos">Recarregar todas</button>
-  <button id="otimizado">Ativar modo otimizado em todas</button>
+  <button id="otimizado">Otimizar + configurar HUD em todas</button>
 </header>
 <div id="area">
   <main id="grade"></main>
@@ -446,41 +446,39 @@
       aba.click();
     }
 
-    const toggle = await aguardar('#cfg-otimizado', 8000, true);
-    const estado = toggle.getAttribute('aria-checked');
-    let resultado;
-    if (estado === 'true') {
-      resultado = 'ja_ativo';
-    } else if (estado === 'false') {
-      toggle.click();
-      const inicio = Date.now();
-      while (Date.now() - inicio < 4000) {
-        if (toggle.getAttribute('aria-checked') === 'true') {
-          resultado = 'ativado';
-          break;
+    // Garante o estado desejado de qualquer chave, sem inverter se já estiver correta.
+    const definirToggle = async (seletor, desejado, descricao) => {
+      const chave = await aguardar(seletor, 8000, true);
+      const estadoAtual = chave.getAttribute('aria-checked');
+      if (estadoAtual !== 'true' && estadoAtual !== 'false') {
+        throw new Error('Não foi possível identificar o estado de ' + descricao + '.');
+      }
+      if ((estadoAtual === 'true') !== desejado) {
+        chave.click();
+        const inicio = Date.now();
+        while (Date.now() - inicio < 4000) {
+          if (chave.getAttribute('aria-checked') === String(desejado)) return;
+          await new Promise(resolve => setTimeout(resolve, 100));
         }
-        await new Promise(resolve => setTimeout(resolve, 100));
+        throw new Error('O jogo não confirmou a alteração de ' + descricao + '.');
       }
-      if (!resultado) throw new Error('O jogo não confirmou a ativação do modo otimizado.');
-    } else {
-      throw new Error('Não foi possível identificar o estado atual do modo otimizado.');
-    }
+    };
 
-    // Fecha o modal de configurações pelo botão X do próprio jogo.
-    // O seletor #modal-fechar foi confirmado no HTML do PokeIdle.
-    let botaoFechar = document.querySelector('#modal-fechar');
-    if (botaoFechar && botaoFechar.getClientRects().length) {
-      botaoFechar.click();
-      await new Promise(resolve => setTimeout(resolve, 350));
-    } else {
-      // Compatibilidade: tenta fechar pela engrenagem caso o X não esteja disponível.
-      const engrenagemFechar = document.querySelector('#btn-config');
-      if (engrenagemFechar && engrenagemFechar.getClientRects().length) {
-        engrenagemFechar.click();
-        await new Promise(resolve => setTimeout(resolve, 350));
-      }
+    await definirToggle('#cfg-otimizado', true, 'Modo otimizado');
+
+    // Abre a categoria HUD e aplica as duas preferências solicitadas.
+    const abaHud = await aguardar('#cfg-aba-hud', 8000, true);
+    if (abaHud.getAttribute('aria-selected') !== 'true') {
+      abaHud.click();
     }
-    return resultado;
+    await definirToggle('#cfg-golpes-hud', false, 'Golpes no HUD');
+    await definirToggle('#cfg-ocultar-conquistas', true, 'Ocultar conquistas');
+
+    // Fecha as configurações pelo X do próprio modal.
+    const botaoFechar = await aguardar('#modal-fechar', 8000, true);
+    botaoFechar.click();
+    await new Promise(resolve => setTimeout(resolve, 350));
+    return 'configurado';
   }
 
   const botaoOtimizado = document.getElementById('otimizado');
@@ -491,7 +489,7 @@
       alert('Nenhuma conta terminou de carregar. Aguarde os jogos abrirem e tente novamente.');
       return;
     }
-    if (!confirm('Ativar o Modo otimizado nas ' + prontas.length + ' contas carregadas? As configurações de cada jogo serão abertas durante o processo.')) return;
+    if (!confirm('Aplicar Modo otimizado + HUD nas ' + prontas.length + ' contas carregadas? As configurações de cada jogo serão abertas durante o processo.')) return;
 
     const resumo = { ativadas: 0, jaAtivas: 0, erros: [], naoCarregadas };
     botaoOtimizado.disabled = true;
@@ -501,8 +499,7 @@
         botaoOtimizado.textContent = 'Otimizando ' + (i + 1) + '/' + prontas.length + '...';
         try {
           const resultado = await painel.wv.executeJavaScript('(' + ativarModoOtimizadoNaPagina.toString() + ')()');
-          if (resultado === 'ativado') resumo.ativadas++;
-          else if (resultado === 'ja_ativo') resumo.jaAtivas++;
+          if (resultado === 'configurado') resumo.ativadas++;
           else resumo.erros.push('Grupo ' + painel.grupoId + ' · ' + painel.nome.value + ': resposta inesperada');
         } catch (erro) {
           resumo.erros.push('Grupo ' + painel.grupoId + ' · ' + painel.nome.value + ': ' + (erro.message || erro));
@@ -515,8 +512,7 @@
 
     const linhas = [
       'Processo concluído.',
-      'Ativadas agora: ' + resumo.ativadas,
-      'Já estavam ON: ' + resumo.jaAtivas,
+      'Contas configuradas: ' + resumo.ativadas,
       'Não carregadas: ' + resumo.naoCarregadas,
       'Falhas: ' + resumo.erros.length
     ];
