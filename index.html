@@ -105,7 +105,7 @@
     wv.setAttribute('allowpopups', '');
     el.appendChild(wv);
 
-    let zoom = +ler('zoom' + sufixo, principal ? '0.9' : '0.6');
+    let zoom = +ler('zoom' + sufixo, '0.9');
     let mudo = false;
     let pronto = false;
     const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
@@ -208,7 +208,9 @@
     if (info.hidden || lendo) return;
     lendo = true;
     try {
-      const dados = await Promise.all(paineis.map(lerConta));
+      // Le uma conta por vez para evitar picos de CPU ao consultar varias paginas.
+      const dados = [];
+      for (const painel of paineis) dados.push(await lerConta(painel));
       info.replaceChildren();
       dados.forEach((d, i) => {
         const p = paineis[i];
@@ -243,11 +245,13 @@
   }
   function mostrar(sim) {
     info.hidden = !sim;
+    // Esconde os jogos enquanto o painel de informações estiver aberto para reduzir atividade em segundo plano.
+    grade.hidden = sim;
     document.getElementById('modo').textContent = sim ? 'Ver jogos' : 'Só informações';
     atualizar();
   }
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
-  setInterval(atualizar, 3000);
+  setInterval(atualizar, 8000);
   document.getElementById('diag').onclick = async (e) => {
     if (!paineis.length) return;
     const d = await lerConta(paineis[0]);
