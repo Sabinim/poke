@@ -1,6 +1,9 @@
 const { app, BrowserWindow, shell, session } = require('electron');
 const path = require('path');
 
+// menos avisos internos do navegador no terminal
+app.commandLine.appendSwitch('log-level', '3');
+
 // Sites que podem abrir dentro dos paineis: o jogo e os dois logins externos dele
 const PERMITIDOS = ['pokeidle.io', 'discord.com', 'accounts.google.com'];
 const permitido = (url) => {

@@ -10,9 +10,14 @@ where npm >nul 2>nul || (
   pause
   exit /b
 )
-if not exist "node_modules\electron\cli.js" (
+if not exist "node_modules\electron\dist\electron.exe" (
   echo Instalando. Na primeira vez demora alguns minutos...
   call npm install --no-audit --no-fund
+  node -e "require('electron')"
 )
-node "node_modules\electron\cli.js" .
-if %errorlevel% neq 0 pause
+if not exist "node_modules\electron\dist\electron.exe" (
+  echo A instalacao nao terminou. Confira a internet e abra este arquivo de novo.
+  pause
+  exit /b
+)
+start "" "node_modules\electron\dist\electron.exe" .
