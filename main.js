@@ -154,14 +154,20 @@ else {
       autoHideMenuBar: true,
       backgroundColor: '#0d1117',
       webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
+        preload: path.resolve(app.getAppPath(), 'preload.js'),
         webviewTag: true,
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: true,
+        // A janela principal carrega apenas o index.html local; o isolamento de contexto
+        // e o nodeIntegration desativado continuam protegendo o renderer.
+        // Os webviews do jogo permanecem sandboxed em will-attach-webview.
+        sandbox: false,
         webSecurity: true,
         backgroundThrottling: true
       }
+    });
+    win.webContents.on('preload-error', (_event, preloadPath, error) => {
+      console.error('[PokeIdle] Falha ao carregar preload:', preloadPath, error);
     });
     win.maximize();
     win.loadFile(path.join(__dirname, 'index.html'));
