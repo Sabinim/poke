@@ -33,6 +33,18 @@
   .cartao { border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
   .cartao.principal { border-color: #d29922; }
   .cartao pre { font: 12px ui-monospace, monospace; white-space: pre-wrap; color: #9da7b3; }
+  #proxyDialog { width: min(460px, calc(100vw - 28px)); margin: auto; padding: 0; border: 1px solid #30363d; border-radius: 12px; background: #161b22; color: #e6edf3; box-shadow: 0 18px 60px #0009; }
+  #proxyDialog::backdrop { background: #0009; }
+  .proxy-conteudo { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .proxy-conteudo h2 { font-size: 17px; }
+  .proxy-campo { display: flex; flex-direction: column; gap: 5px; color: #9da7b3; font-size: 12px; }
+  .proxy-campo input, .proxy-campo select { width: 100%; padding: 8px 9px; border: 1px solid #30363d; border-radius: 6px; background: #0d1117; color: #e6edf3; outline: none; }
+  .proxy-linha { display: grid; grid-template-columns: 1fr 110px; gap: 9px; }
+  .proxy-ativo { display: flex; align-items: center; gap: 8px; color: #e6edf3; }
+  #proxyAviso { color: #d29922; font-size: 11px; line-height: 1.45; }
+  .proxy-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .grupo-cabecalho .proxy-btn { margin-left: auto; }
+  .grupo-cabecalho .perigo { margin-left: 0; }
   @media (max-width: 900px) { .grupo { min-width: 850px; } #grade { overflow-x: auto; } }
 </style>
 </head>
@@ -49,6 +61,23 @@
   <main id="grade"></main>
   <div id="info" hidden></div>
 </div>
+<dialog id="proxyDialog">
+  <form id="proxyForm" class="proxy-conteudo">
+    <h2 id="proxyTitulo">Proxy do grupo</h2>
+    <label class="proxy-ativo"><input id="proxyAtivo" type="checkbox"> Ativar proxy neste grupo</label>
+    <label class="proxy-campo">Tipo de proxy
+      <select id="proxyTipo"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select>
+    </label>
+    <div class="proxy-linha">
+      <label class="proxy-campo">Endereço / IP<input id="proxyHost" autocomplete="off" placeholder="Ex.: 123.45.67.89"></label>
+      <label class="proxy-campo">Porta<input id="proxyPorta" inputmode="numeric" placeholder="8080"></label>
+    </div>
+    <label class="proxy-campo">Usuário (opcional)<input id="proxyUsuario" autocomplete="off"></label>
+    <label class="proxy-campo">Senha (opcional)<input id="proxySenha" type="password" autocomplete="new-password"></label>
+    <div id="proxyAviso">O mesmo proxy será aplicado à conta principal e às três fakes deste grupo. As credenciais são salvas criptografadas no Windows.</div>
+    <div class="proxy-acoes"><button type="button" id="proxyCancelar">Cancelar</button><button type="submit" id="proxySalvar">Salvar e aplicar</button></div>
+  </form>
+</dialog>
 <script src="leitor.js"></script>
 <script>
   const URL_JOGO = 'https://pokeidle.io/app';
@@ -57,6 +86,8 @@
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
   const paineis = [];
+  const proxiesPorGrupo = new Map();
+  let grupoProxyEmEdicao = null;
   // Usa como escala inicial o zoom atual da conta principal.
   const zoomPadrao = ler('zoom1', '0.9');
   let gruposIds;
@@ -102,7 +133,6 @@
     el.appendChild(barra);
 
     const wv = document.createElement('webview');
-    wv.setAttribute('src', URL_JOGO);
     wv.setAttribute('partition', particao);
     wv.setAttribute('allowpopups', '');
     el.appendChild(wv);
@@ -110,6 +140,8 @@
     let zoom = +ler('zoom' + sufixo, zoomPadrao);
     let mudo = false;
     let pronto = false;
+    let iniciado = false;
+    const iniciar = () => { if (!iniciado) { iniciado = true; wv.setAttribute('src', URL_JOGO); } };
     const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
     wv.addEventListener('dom-ready', () => { pronto = true; aplicarZoom(); wv.setAudioMuted(mudo); });
     barra.addEventListener('click', (e) => {
@@ -139,7 +171,8 @@
     const painel = {
       el, wv, nome, grupoId, slot, principal, sufixo,
       pronto: () => pronto,
-      recarregar: () => { if (pronto) wv.reload(); }
+      iniciar,
+      recarregar: () => { if (pronto) wv.reload(); else iniciar(); }
     };
     paineis.push(painel);
     return el;
@@ -155,10 +188,13 @@
     titulo.textContent = 'Grupo ' + grupoId;
     const detalhe = document.createElement('span');
     detalhe.textContent = '1 principal + 3 fakes';
+    const configurarProxy = criarBotao('Proxy', 'proxy', 'Configurar o proxy compartilhado pelas quatro contas');
+    configurarProxy.classList.add('proxy-btn');
+    configurarProxy.addEventListener('click', () => abrirConfigProxy(String(grupoId)));
     const remover = criarBotao('Remover grupo', 'remover', 'Remove este grupo da grade');
     remover.classList.add('perigo');
     remover.addEventListener('click', () => removerGrupo(String(grupoId)));
-    cab.append(titulo, detalhe, remover);
+    cab.append(titulo, detalhe, configurarProxy, remover);
     const linha = document.createElement('div');
     linha.className = 'grade-contas';
     for (let slot = 1; slot <= 4; slot++) linha.appendChild(criarPainel(grupoId, slot));
@@ -192,6 +228,73 @@
   }
 
   gruposIds.forEach(criarGrupo);
+
+  async function inicializarProxies() {
+    for (const grupoId of gruposIds) {
+      try {
+        const config = await window.pokeAPI.inicializarGrupo(grupoId);
+        proxiesPorGrupo.set(String(grupoId), config);
+        paineis.filter(p => String(p.grupoId) === String(grupoId)).forEach(p => p.iniciar());
+      } catch (erro) {
+        alert('Não foi possível preparar o proxy do Grupo ' + grupoId + '. As contas desse grupo não foram carregadas para evitar conexão direta.\\n\\n' + (erro.message || erro));
+      }
+    }
+  }
+  inicializarProxies();
+
+  const proxyDialog = document.getElementById('proxyDialog');
+  const proxyForm = document.getElementById('proxyForm');
+  const proxyAtivo = document.getElementById('proxyAtivo');
+  const proxyTipo = document.getElementById('proxyTipo');
+  const proxyHost = document.getElementById('proxyHost');
+  const proxyPorta = document.getElementById('proxyPorta');
+  const proxyUsuario = document.getElementById('proxyUsuario');
+  const proxySenha = document.getElementById('proxySenha');
+  const proxyAviso = document.getElementById('proxyAviso');
+  const proxySalvar = document.getElementById('proxySalvar');
+
+  function atualizarAvisoProxy() {
+    proxyAviso.textContent = proxyTipo.value === 'socks5'
+      ? 'SOCKS5 funciona sem usuário e senha no Electron. Se seu provedor exigir autenticação, escolha HTTP ou HTTPS. O proxy será compartilhado pelas quatro contas do grupo.'
+      : 'O mesmo proxy será aplicado à conta principal e às três fakes deste grupo. As credenciais são salvas criptografadas no Windows.';
+    const ativo = proxyAtivo.checked;
+    proxyTipo.disabled = !ativo; proxyHost.disabled = !ativo; proxyPorta.disabled = !ativo;
+    proxyUsuario.disabled = !ativo || proxyTipo.value === 'socks5';
+    proxySenha.disabled = !ativo || proxyTipo.value === 'socks5';
+    proxyHost.required = ativo; proxyPorta.required = ativo;
+  }
+  function abrirConfigProxy(grupoId) {
+    grupoProxyEmEdicao = String(grupoId);
+    const config = proxiesPorGrupo.get(grupoProxyEmEdicao) || { enabled:false, type:'http', host:'', port:'', username:'', password:'' };
+    document.getElementById('proxyTitulo').textContent = 'Proxy · Grupo ' + grupoProxyEmEdicao;
+    proxyAtivo.checked = !!config.enabled; proxyTipo.value = config.type || 'http';
+    proxyHost.value = config.host || ''; proxyPorta.value = config.port || '';
+    proxyUsuario.value = config.username || ''; proxySenha.value = config.password || '';
+    atualizarAvisoProxy(); proxyDialog.showModal();
+  }
+  proxyAtivo.addEventListener('change', atualizarAvisoProxy);
+  proxyTipo.addEventListener('change', atualizarAvisoProxy);
+  document.getElementById('proxyCancelar').addEventListener('click', () => proxyDialog.close());
+  proxyForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!grupoProxyEmEdicao) return;
+    const config = { enabled:proxyAtivo.checked, type:proxyTipo.value, host:proxyHost.value.trim(),
+      port:proxyPorta.value.trim(), username:proxyUsuario.value, password:proxySenha.value };
+    proxySalvar.disabled = true; proxySalvar.textContent = 'Aplicando...';
+    try {
+      const salvo = await window.pokeAPI.salvarProxy(grupoProxyEmEdicao, config);
+      proxiesPorGrupo.set(grupoProxyEmEdicao, salvo);
+      paineis.filter(p => String(p.grupoId) === grupoProxyEmEdicao).forEach(p => {
+        if (p.pronto()) p.wv.reload(); else p.iniciar();
+      });
+      proxyDialog.close();
+    } catch (erro) {
+      alert('Não foi possível salvar/aplicar o proxy: ' + (erro.message || erro));
+    } finally {
+      proxySalvar.disabled = false; proxySalvar.textContent = 'Salvar e aplicar';
+    }
+  });
+
   document.getElementById('adicionar').addEventListener('click', adicionarGrupo);
   document.getElementById('todos').onclick = () => paineis.forEach(p => p.recarregar());
 
