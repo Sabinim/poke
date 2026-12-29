@@ -2,44 +2,50 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>PokeIdle 4</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeIdle · Multi-contas</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { height: 100vh; display: flex; flex-direction: column; background: #0d1117; color: #e6edf3; font: 13px system-ui, sans-serif; }
-  header { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0d1117; color: #e6edf3; font: 13px system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 8px; background: #0d1117; }
   header b { margin-right: auto; }
   #uso { color: #9da7b3; font-variant-numeric: tabular-nums; }
-  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
   button:hover { background: #30363d; }
-  #grade { flex: 1; min-height: 0; position: relative; display: grid; gap: 4px; padding: 0 4px 4px;
-           grid-template-columns: 2fr 1fr; grid-template-rows: repeat(3, 1fr); }
-  #grade .painel:first-child { grid-row: 1 / 4; border-color: #d29922; }
-  #grade.iguais { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  #grade.iguais .painel:first-child { grid-row: auto; }
+  button.perigo { color: #ff7b72; }
+  #area { flex: 1; min-height: 0; position: relative; }
+  #grade { height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 10px; }
+  .grupo { flex: 0 0 auto; min-height: 300px; height: min(56vh, 620px); display: flex; flex-direction: column; gap: 4px; }
+  .grupo-cabecalho { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 27px; padding: 1px 2px; }
+  .grupo-cabecalho strong { color: #d29922; }
+  .grupo-cabecalho span { color: #9da7b3; font-size: 11px; }
+  .grupo-cabecalho button { margin-left: auto; }
+  .grade-contas { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .painel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #30363d; border-radius: 6px; overflow: hidden; background: #0d1117; }
-  /* amplia por cima dos outros sem esconde-los, para o jogo continuar rodando */
-  .painel.ampliado { position: absolute; inset: 0 4px 4px; z-index: 5; }
-  .barra { display: flex; gap: 4px; align-items: center; padding: 3px 6px; background: #161b22; }
-  .barra input { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; font-weight: 600; }
-  webview { flex: 1; min-height: 0; }
-  #info { position: absolute; inset: 0; z-index: 10; background: #0d1117; overflow: auto; padding: 8px;
-          display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
+  .painel.principal { border-color: #d29922; }
+  .painel.ampliado { position: absolute; inset: 0; z-index: 5; }
+  .barra { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding: 3px 4px; background: #161b22; }
+  .barra input { flex: 1 1 70px; width: 70px; min-width: 0; background: transparent; border: 0; color: inherit; font-weight: 600; outline: none; }
+  .barra button { padding: 3px 6px; font-size: 11px; }
+  webview { flex: 1; min-height: 0; width: 100%; }
+  #info { position: absolute; inset: 0; z-index: 10; background: #0d1117; overflow: auto; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
   #info[hidden] { display: none; }
   .cartao { border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-  .cartao:first-child { border-color: #d29922; }
+  .cartao.principal { border-color: #d29922; }
   .cartao pre { font: 12px ui-monospace, monospace; white-space: pre-wrap; color: #9da7b3; }
+  @media (max-width: 900px) { .grupo { min-width: 850px; } #grade { overflow-x: auto; } }
 </style>
 </head>
 <body>
 <header>
-  <b>PokeIdle · 1 principal + 3</b>
+  <b>PokeIdle · Grupos de contas</b>
   <span id="uso">Medindo uso...</span>
+  <button id="adicionar">+ Adicionar grupo</button>
   <button id="modo">Só informações</button>
   <button id="diag">Copiar diagnóstico</button>
-  <button id="layout">Mudar layout</button>
   <button id="todos">Recarregar todas</button>
 </header>
-<div style="flex:1;min-height:0;position:relative;display:flex;flex-direction:column">
+<div id="area">
   <main id="grade"></main>
   <div id="info" hidden></div>
 </div>
@@ -47,93 +53,193 @@
 <script>
   const URL_JOGO = 'https://pokeidle.io/app';
   const grade = document.getElementById('grade');
-  const ler = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
-  const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const info = document.getElementById('info');
+  const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
   const paineis = [];
+  let gruposIds;
+  try {
+    const salvo = JSON.parse(ler('gruposIds', '["1"]'));
+    gruposIds = Array.isArray(salvo) && salvo.length ? salvo.map(String) : ['1'];
+  } catch { gruposIds = ['1']; }
+  let proximoGrupoId = Math.max(Number(ler('proximoGrupoId', '2')) || 2, ...gruposIds.map(id => (Number(id) || 0) + 1));
+  gravar('gruposIds', JSON.stringify(gruposIds));
+  gravar('proximoGrupoId', proximoGrupoId);
 
-  for (let i = 1; i <= 4; i++) {
+  const criarBotao = (texto, acao, titulo) => {
+    const b = document.createElement('button');
+    b.textContent = texto;
+    if (titulo) b.title = titulo;
+    b.dataset.a = acao;
+    return b;
+  };
+
+  function criarPainel(grupoId, slot) {
+    const principal = slot === 1;
+    const primeiroGrupo = String(grupoId) === '1';
+    const sufixo = primeiroGrupo ? String(slot) : 'g' + grupoId + '_' + slot;
+    const particao = primeiroGrupo ? 'persist:conta' + slot : 'persist:grupo' + grupoId + '_conta' + slot;
     const el = document.createElement('section');
-    el.className = 'painel';
-    el.innerHTML = `
-      <div class="barra">
-        <input maxlength="30" title="Clique para renomear">
-        <button data-a="menos" title="Diminuir zoom">−</button>
-        <button data-a="mais" title="Aumentar zoom">+</button>
-        <button data-a="som">Som ligado</button>
-        <button data-a="recarregar">Recarregar</button>
-        <button data-a="ampliar">Ampliar</button>
-      </div>
-      <webview src="${URL_JOGO}" partition="persist:conta${i}" allowpopups></webview>`;
-    grade.appendChild(el);
+    el.className = 'painel' + (principal ? ' principal' : '');
 
-    const wv = el.querySelector('webview');
-    const nome = el.querySelector('input');
-    nome.value = ler('nome' + i, i === 1 ? 'Principal' : 'Secundária ' + (i - 1));
-    nome.onchange = () => gravar('nome' + i, nome.value);
+    const barra = document.createElement('div');
+    barra.className = 'barra';
+    const nome = document.createElement('input');
+    nome.maxLength = 30;
+    nome.title = 'Clique para renomear esta conta';
+    nome.value = ler('nome' + sufixo, principal ? 'Principal' : (primeiroGrupo ? 'Secundária ' + (slot - 1) : 'Fake ' + (slot - 1)));
+    nome.addEventListener('change', () => gravar('nome' + sufixo, nome.value));
+    barra.appendChild(nome);
+    barra.appendChild(criarBotao('−', 'menos', 'Diminuir zoom'));
+    barra.appendChild(criarBotao('+', 'mais', 'Aumentar zoom'));
+    const somBtn = criarBotao('Som ligado', 'som');
+    barra.appendChild(somBtn);
+    barra.appendChild(criarBotao('Recarregar', 'recarregar'));
+    const ampliarBtn = criarBotao('Ampliar', 'ampliar');
+    barra.appendChild(ampliarBtn);
+    el.appendChild(barra);
 
-    let zoom = +ler('zoom' + i, i === 1 ? '0.9' : '0.6'), mudo = false, pronto = false;
+    const wv = document.createElement('webview');
+    wv.setAttribute('src', URL_JOGO);
+    wv.setAttribute('partition', particao);
+    wv.setAttribute('allowpopups', '');
+    el.appendChild(wv);
+
+    let zoom = +ler('zoom' + sufixo, principal ? '0.9' : '0.6');
+    let mudo = false;
+    let pronto = false;
     const aplicarZoom = () => { if (pronto) wv.setZoomFactor(zoom); };
     wv.addEventListener('dom-ready', () => { pronto = true; aplicarZoom(); wv.setAudioMuted(mudo); });
-
-    el.querySelector('.barra').onclick = (e) => {
+    barra.addEventListener('click', (e) => {
       const a = e.target.dataset.a;
       if (a === 'menos' || a === 'mais') {
         zoom = Math.min(1.5, Math.max(0.3, +(zoom + (a === 'mais' ? 0.1 : -0.1)).toFixed(1)));
-        gravar('zoom' + i, zoom); aplicarZoom();
+        gravar('zoom' + sufixo, zoom);
+        aplicarZoom();
       }
-      if (a === 'som' && pronto) { mudo = !mudo; wv.setAudioMuted(mudo); e.target.textContent = mudo ? 'Mudo' : 'Som ligado'; }
+      if (a === 'som' && pronto) {
+        mudo = !mudo;
+        wv.setAudioMuted(mudo);
+        somBtn.textContent = mudo ? 'Mudo' : 'Som ligado';
+      }
       if (a === 'recarregar' && pronto) wv.reload();
       if (a === 'ampliar') {
         const liga = !el.classList.contains('ampliado');
-        paineis.forEach((p) => { p.el.classList.remove('ampliado'); p.el.querySelector('[data-a=ampliar]').textContent = 'Ampliar'; });
+        paineis.forEach((p) => {
+          p.el.classList.remove('ampliado');
+          p.el.querySelector('[data-a=ampliar]').textContent = 'Ampliar';
+        });
         el.classList.toggle('ampliado', liga);
-        e.target.textContent = liga ? 'Voltar' : 'Ampliar';
+        ampliarBtn.textContent = liga ? 'Voltar' : 'Ampliar';
       }
+    });
+
+    const painel = {
+      el, wv, nome, grupoId, slot, principal, sufixo,
+      pronto: () => pronto,
+      recarregar: () => { if (pronto) wv.reload(); }
     };
-    paineis.push({ el, wv, nome, pronto: () => pronto, recarregar: () => { if (pronto) wv.reload(); } });
+    paineis.push(painel);
+    return el;
   }
 
-  grade.classList.toggle('iguais', ler('layout', '') === 'iguais');
-  document.getElementById('layout').onclick = () => gravar('layout', grade.classList.toggle('iguais') ? 'iguais' : 'principal');
-  document.getElementById('todos').onclick = () => paineis.forEach((p) => p.recarregar());
+  function criarGrupo(grupoId) {
+    const grupo = document.createElement('section');
+    grupo.className = 'grupo';
+    grupo.dataset.grupoId = grupoId;
+    const cab = document.createElement('div');
+    cab.className = 'grupo-cabecalho';
+    const titulo = document.createElement('strong');
+    titulo.textContent = 'Grupo ' + grupoId;
+    const detalhe = document.createElement('span');
+    detalhe.textContent = '1 principal + 3 fakes';
+    const remover = criarBotao('Remover grupo', 'remover', 'Remove este grupo da grade');
+    remover.classList.add('perigo');
+    remover.addEventListener('click', () => removerGrupo(String(grupoId)));
+    cab.append(titulo, detalhe, remover);
+    const linha = document.createElement('div');
+    linha.className = 'grade-contas';
+    for (let slot = 1; slot <= 4; slot++) linha.appendChild(criarPainel(grupoId, slot));
+    grupo.append(cab, linha);
+    grade.appendChild(grupo);
+  }
 
-  // modo informacoes: o quadro cobre os jogos sem escondê-los, entao eles continuam rodando
-  const info = document.getElementById('info');
-  const lerConta = async (p) => { try { return p.pronto() ? await p.wv.executeJavaScript('(' + lerTela + ')()') : null; } catch { return null; } };
-  const novo = (tag, texto, pai) => { const e = document.createElement(tag); e.textContent = texto; pai.appendChild(e); return e; };
+  function removerGrupo(grupoId) {
+    if (gruposIds.length <= 1) {
+      alert('O aplicativo precisa manter pelo menos um grupo.');
+      return;
+    }
+    if (!confirm('Remover o Grupo ' + grupoId + ' da grade? Os dados de login salvos desta conta não serão apagados.')) return;
+    const grupo = grade.querySelector('[data-grupo-id="' + grupoId + '"]');
+    if (grupo) grupo.remove();
+    for (let i = paineis.length - 1; i >= 0; i--) {
+      if (String(paineis[i].grupoId) === grupoId) paineis.splice(i, 1);
+    }
+    gruposIds = gruposIds.filter(id => id !== grupoId);
+    gravar('gruposIds', JSON.stringify(gruposIds));
+    atualizar();
+  }
+
+  function adicionarGrupo() {
+    const id = String(proximoGrupoId++);
+    gravar('proximoGrupoId', proximoGrupoId);
+    gruposIds.push(id);
+    gravar('gruposIds', JSON.stringify(gruposIds));
+    criarGrupo(id);
+    grade.scrollTop = grade.scrollHeight;
+  }
+
+  gruposIds.forEach(criarGrupo);
+  document.getElementById('adicionar').addEventListener('click', adicionarGrupo);
+  document.getElementById('todos').onclick = () => paineis.forEach(p => p.recarregar());
+
+  const lerConta = async (p) => {
+    try { return p.pronto() ? await p.wv.executeJavaScript('(' + lerTela + ')()') : null; }
+    catch { return null; }
+  };
+  const novo = (tag, texto, pai) => {
+    const e = document.createElement(tag);
+    e.textContent = texto;
+    pai.appendChild(e);
+    return e;
+  };
   let lendo = false;
   async function atualizar() {
     if (info.hidden || lendo) return;
     lendo = true;
-    const dados = await Promise.all(paineis.map(lerConta));
-    info.replaceChildren();
-    dados.forEach((d, i) => {
-      const p = paineis[i], c = novo('div', '', info);
-      c.className = 'cartao';
-      novo('b', p.nome.value + (d && d.nick ? ' · ' + d.nick : ''), c);
-      if (!d || !d.nivel) novo('div', 'Sem dados: entre na conta.', c);
-      else {
-        novo('div', 'Nv ' + d.nivel + (d.xp ? ' (' + d.xp + ')' : '') + ' · Gold ' + (d.gold || '?'), c);
-        const s = d.sessao;
-        if (!s) novo('div', 'Para ver XP/h e gold/h, abra "Estatísticas da sessão" nesta conta.', c);
+    try {
+      const dados = await Promise.all(paineis.map(lerConta));
+      info.replaceChildren();
+      dados.forEach((d, i) => {
+        const p = paineis[i];
+        const c = novo('div', '', info);
+        c.className = 'cartao' + (p.principal ? ' principal' : '');
+        novo('b', 'Grupo ' + p.grupoId + ' · ' + p.nome.value + (d && d.nick ? ' · ' + d.nick : ''), c);
+        if (!d || !d.nivel) novo('div', 'Sem dados: entre na conta.', c);
         else {
-          novo('div', 'Sessão: ' + s.tempo, c);
-          [['XP treinador', s.xpTreinador], ['XP pokémon', s.xpPokemon], ['Gold', s.gold], ['Abatidos', s.abatidos],
-           ['Capturas', s.capturas], ['Lucro líquido', s.lucro]].forEach(([r, v]) => {
-            if (v) novo('div', r + ': ' + v.total + (v.hora ? ' (' + v.hora + ')' : ''), c);
-          });
-          novo('div', 'Shiny: ' + (s.vistos || '?') + ' vistos · ' + (s.capturados || '?') + ' capturados', c);
+          novo('div', 'Nv ' + d.nivel + (d.xp ? ' (' + d.xp + ')' : '') + ' · Gold ' + (d.gold || '?'), c);
+          const s = d.sessao;
+          if (!s) novo('div', 'Para ver XP/h e gold/h, abra "Estatísticas da sessão" nesta conta.', c);
+          else {
+            novo('div', 'Sessão: ' + s.tempo, c);
+            [['XP treinador', s.xpTreinador], ['XP pokémon', s.xpPokemon], ['Gold', s.gold], ['Abatidos', s.abatidos],
+             ['Capturas', s.capturas], ['Lucro líquido', s.lucro]].forEach(([r, v]) => {
+              if (v) novo('div', r + ': ' + v.total + (v.hora ? ' (' + v.hora + ')' : ''), c);
+            });
+            novo('div', 'Shiny: ' + (s.vistos || '?') + ' vistos · ' + (s.capturados || '?') + ' capturados', c);
+          }
+          novo('div', 'Hunt: ' + (d.hunt || 'fora de hunt'), c);
+          novo('div', 'Bolas ' + (d.bolas || '?') + ' · Poções ' + (d.pocoes || '?') + ' · Revives ' + (d.revives || '?'), c);
+          novo('pre', (d.equipe || []).join('\n'), c);
         }
-        novo('div', 'Hunt: ' + (d.hunt || 'fora de hunt'), c);
-        novo('div', 'Bolas ' + (d.bolas || '?') + ' · Poções ' + (d.pocoes || '?') + ' · Revives ' + (d.revives || '?'), c);
-        novo('pre', d.equipe.join('\n'), c);
-      }
-      novo('button', 'Ver jogo', c).onclick = () => {
-        mostrar(false);
-        if (!p.el.classList.contains('ampliado')) p.el.querySelector('[data-a=ampliar]').click();
-      };
-    });
-    lendo = false;
+        novo('button', 'Ver jogo', c).onclick = () => {
+          mostrar(false);
+          if (!p.el.classList.contains('ampliado')) p.el.querySelector('[data-a=ampliar]').click();
+        };
+      });
+    } finally {
+      lendo = false;
+    }
   }
   function mostrar(sim) {
     info.hidden = !sim;
@@ -143,6 +249,7 @@
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
   setInterval(atualizar, 3000);
   document.getElementById('diag').onclick = async (e) => {
+    if (!paineis.length) return;
     const d = await lerConta(paineis[0]);
     await navigator.clipboard.writeText(JSON.stringify(d, null, 2));
     e.target.textContent = 'Copiado';
