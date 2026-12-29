@@ -224,6 +224,12 @@
     gruposIds.push(id);
     gravar('gruposIds', JSON.stringify(gruposIds));
     criarGrupo(id);
+    window.pokeAPI.inicializarGrupo(id).then(config => {
+      proxiesPorGrupo.set(id, config);
+      paineis.filter(p => String(p.grupoId) === id).forEach(p => p.iniciar());
+    }).catch(erro => {
+      alert('Não foi possível preparar o proxy do Grupo ' + id + '. As contas não foram carregadas para evitar conexão direta.\\n\\n' + (erro.message || erro));
+    });
     grade.scrollTop = grade.scrollHeight;
   }
 
