@@ -26,7 +26,7 @@ for %%f in (index.html leitor.js main.js preload.js package.json Abrir.bat) do (
   echo   - %%f
   curl -fLsS --retry 3 --connect-timeout 15 "%BASE%/%%f" -o "%TMPD%\%%f" || goto erro
   if not exist "%TMPD%\%%f" goto erro
-  if %%~zF EQU 0 goto erro
+  for %%A in ("%TMPD%\%%f") do if %%~zA EQU 0 goto erro
 )
 
 echo.
