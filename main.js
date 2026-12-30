@@ -154,7 +154,7 @@ else {
       autoHideMenuBar: true,
       backgroundColor: '#0d1117',
       webPreferences: {
-        preload: path.resolve(app.getAppPath(), 'preload.js'),
+        preload: path.join(__dirname, 'preload.js'),
         webviewTag: true,
         nodeIntegration: false,
         contextIsolation: true,
