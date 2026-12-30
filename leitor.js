@@ -13,7 +13,7 @@ function lerTela() {
   const iNv = perfil.findIndex((l) => /^Nv\s*\d+/i.test(l));
   // Algumas contas exibem o nível no topo, fora do bloco "Bônus Twitch".
   // Procura também um elemento isolado com o texto "Nv 108".
-  const nivelTopo = txt(todos.find((e) => !e.children.length && /^Nv\s*\d+$/i.test(txt(e))));
+  const nivelTopo = (document.body.innerText.match(/(?:^|\\n)\\s*Nv\\s*(\\d+)\\b/i) || [])[1] || '';
   const equipe = bloco(/^equipe\b/i, /Nv\s*\d+/i);
   const auto = bloco(/^automa[cç][oõ]es$/i, /bolas/i);
   const conta = (nome) => (auto.match(new RegExp('([\\d.,]+[KMB]?)\\s*' + nome, 'i')) || [])[1] || '';
@@ -55,7 +55,7 @@ function lerTela() {
     sessao,
     sessaoAberta,
     nick: iNv > 0 ? perfil[iNv - 1] : '',
-    nivel: iNv >= 0 ? perfil[iNv].match(/\d+/)[0] : (nivelTopo.match(/\d+/) || [''])[0],
+    nivel: iNv >= 0 ? perfil[iNv].match(/\d+/)[0] : nivelTopo,
     xp: (perfil.join(' ').match(/[\d.,]+\s*%/) || [''])[0],
     gold: perfil.slice(iNv + 1).find((l) => /^[\d.,]+[KMB]?$/.test(l)) || '',
     hunt: txt(todos.find((e) => !e.children.length && /·\s*n[ií]vel\s*\d+$/i.test(txt(e)))),
