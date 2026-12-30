@@ -25,13 +25,13 @@ function lerTela() {
   const proximoValor = (nome) => {
     const i = ls.findIndex((l) => l.toLowerCase() === nome.toLowerCase());
     if (i < 0) return '';
-    return ls.slice(i + 1).find((l) => /^-?[\\d][\\d.,]*$/.test(l)) || '';
+    return ls.slice(i + 1).find((l) => /^-?\d[\d.,]*$/.test(l)) || '';
   };
   const drops = ['Boss Token', 'Chave', 'Shiny Stone', 'Bicicleta', 'Osso'].map((nome) => ({
     nome, valor: proximoValor(nome) || '0'
   }));
   const sessao = ls.length ? {
-    tempo: ls.find((l) => /^(\\d+:)?\\d+:\\d\\d$|^\\d+h\\s*\\d*/.test(l)) || '',
+    tempo: ls.find((l) => /^(\d+:)?\d+:\d\d$|^\d+h\s*\d*/.test(l)) || '',
     xpTreinador: item(/^xp treinador$/i), xpPokemon: item(/^xp pok[eé]mon$/i), gold: item(/^gold$/i),
     abatidos: item(/abatidos$/i), capturas: item(/^capturas$/i), goldGasto: item(/^gold gasto$/i),
     lucro: item(/^lucro l[ií]quido$/i), drops,
