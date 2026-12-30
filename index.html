@@ -663,10 +663,19 @@
           });
           const blocoCustos = novo('section', '', miolo); blocoCustos.className = 'info-bloco';
           novo('h4', 'CUSTOS / RESULTADO', blocoCustos);
+          // Poções e Revives vêm do leitor como texto; métricas da sessão vêm como { total, hora }.
+          const formatarInfo = (valor) => {
+            if (valor === null || valor === undefined || valor === '') return '—';
+            if (typeof valor === 'object') {
+              const total = valor.total ?? '—';
+              return String(total) + (valor.hora ? ' · ' + valor.hora : '');
+            }
+            return String(valor);
+          };
           [['Poções', d && d.pocoes], ['Revives', d && d.revives], ['Gold gasto', s && s.goldGasto], ['Lucro líquido', s && s.lucro]].forEach(([rotulo, valor]) => {
-            if (!valor) return;
+            if (valor === null || valor === undefined || valor === '') return;
             const linha = novo('div', '', blocoCustos); linha.className = 'info-linha';
-            novo('span', rotulo, linha); novo('b', valor.total + (valor.hora ? ' · ' + valor.hora : ''), linha);
+            novo('span', rotulo, linha); novo('b', formatarInfo(valor), linha);
           });
           novo('h4', 'DROPS RAROS', c);
           const drops = novo('div', '', c); drops.className = 'info-drops';
