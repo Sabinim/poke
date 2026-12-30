@@ -791,7 +791,7 @@
 
   let autoExecutando = false;
   async function executarCompraGreat(painel) {
-    if (!painel.pronto() || !painel.wv || autoExecutando) return 'Conta não pronta ou automação ocupada';
+    if (!painel.pronto() || !painel.wv) return 'Conta não está pronta';
     const minimo = lerAuto('autoGreatMinimo', 300);
     const quantidade = lerAuto('autoGreatQuantidade', 500);
     return painel.wv.executeJavaScript(`(async () => {
