@@ -785,7 +785,8 @@
     gravar('autoGreatMinimo', minimo);
     gravar('autoGreatQuantidade', quantidade);
     autoDialog.close();
-    autoUltimoStatus.textContent = autoAtivo.checked ? 'Automação ativada. Primeira verificação em até 15 minutos.' : 'Automação desativada.';
+    autoUltimoStatus.textContent = autoAtivo.checked ? 'Automação ativada. Iniciando verificação agora...' : 'Automação desativada.';
+    if (autoAtivo.checked) setTimeout(() => verificarGreatPotion(), 0);
   });
 
   let autoExecutando = false;
