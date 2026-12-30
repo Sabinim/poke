@@ -622,6 +622,7 @@
     return e;
   };
   let lendo = false;
+  const sessoesAbertasPeloApp = new Set();
   async function atualizar() {
     if (info.hidden || lendo) return;
     lendo = true;
@@ -705,13 +706,17 @@
         if (!painel.pronto()) continue;
         try {
           const dados = await lerConta(painel);
-          if (dados && dados.sessao) continue;
-          await painel.wv.executeJavaScript(`(() => {
+          if (dados && dados.sessao) {
+            sessoesAbertasPeloApp.add(painel);
+            continue;
+          }
+          const abriu = await painel.wv.executeJavaScript(`(() => {
             const botao = document.querySelector('#cena-sessao');
             if (!botao) return false;
             botao.click();
             return true;
           })()`);
+          if (abriu) sessoesAbertasPeloApp.add(painel);
           await new Promise(resolve => setTimeout(resolve, 200));
         } catch (e) {
           // Uma conta com erro não impede a abertura das estatísticas nas demais.
@@ -722,13 +727,38 @@
     }
     atualizar();
   }
+  async function fecharEstatisticasSessao() {
+    if (lendo) return;
+    lendo = true;
+    try {
+      for (const painel of sessoesAbertasPeloApp) {
+        if (!painel.pronto()) continue;
+        try {
+          const dados = await lerConta(painel);
+          if (!dados || !dados.sessao) continue;
+          await painel.wv.executeJavaScript(`(() => {
+            const botao = document.querySelector('#cena-sessao');
+            if (!botao) return false;
+            botao.click();
+            return true;
+          })()`);
+          await new Promise(resolve => setTimeout(resolve, 150));
+        } catch (e) {
+          // Uma conta com erro não impede o fechamento nas demais.
+        }
+      }
+    } finally {
+      sessoesAbertasPeloApp.clear();
+      lendo = false;
+    }
+  }
   function mostrar(sim) {
     info.hidden = !sim;
     // Esconde os jogos enquanto o painel de informações estiver aberto para reduzir atividade em segundo plano.
     grade.hidden = sim;
     document.getElementById('modo').textContent = sim ? 'Ver jogos' : 'Só informações';
     if (sim) prepararEstatisticasSessao();
-    else atualizar();
+    else fecharEstatisticasSessao();
   }
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
   const autoDialog = document.getElementById('autoDialog');
