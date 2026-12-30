@@ -57,6 +57,14 @@
   .info-aviso { font-size:10px; color:#ffe0c9; }
   .info-acoes { display:flex; justify-content:flex-end; }
   .info-acoes button { font-size:10px; padding:3px 7px; }
+  #autoDialog { width:min(480px,calc(100vw - 28px)); margin:auto; padding:0; border:1px solid #30363d; border-radius:12px; background:#161b22; color:#e6edf3; box-shadow:0 18px 60px #0009; }
+  #autoDialog::backdrop { background:#0009; }
+  .auto-conteudo { padding:18px; display:flex; flex-direction:column; gap:12px; }
+  .auto-conteudo h2 { font-size:17px; }
+  .auto-campo { display:flex; flex-direction:column; gap:5px; color:#9da7b3; font-size:12px; }
+  .auto-campo input { width:100%; padding:8px 9px; border:1px solid #30363d; border-radius:6px; background:#0d1117; color:#e6edf3; }
+  .auto-status { color:#9da7b3; font-size:11px; line-height:1.5; }
+  .auto-acoes { display:flex; justify-content:flex-end; gap:8px; }
   #proxyDialog { width: min(460px, calc(100vw - 28px)); margin: auto; padding: 0; border: 1px solid #30363d; border-radius: 12px; background: #161b22; color: #e6edf3; box-shadow: 0 18px 60px #0009; }
   #proxyDialog::backdrop { background: #0009; }
   .proxy-conteudo { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
@@ -79,6 +87,7 @@
   <span id="fpsResumo">FPS: aguardando contas...</span>
   <button id="adicionar">+ Adicionar grupo</button>
   <button id="modo">Só informações</button>
+  <button id="automacoes">Automações</button>
   <button id="diag">Copiar diagnóstico</button>
   <button id="todos">Recarregar todas</button>
   <button id="otimizado">Otimizar + configurar HUD em todas</button>
@@ -87,6 +96,21 @@
   <main id="grade"></main>
   <div id="info" hidden></div>
 </div>
+<dialog id="autoDialog">
+  <form id="autoForm" class="auto-conteudo">
+    <h2>Compra automática · Great Potion</h2>
+    <label class="proxy-ativo"><input id="autoAtivo" type="checkbox"> Ativar compra automática</label>
+    <label class="auto-campo">Estoque mínimo
+      <input id="autoMinimo" type="number" min="0" max="999999" value="300">
+    </label>
+    <label class="auto-campo">Quantidade por compra
+      <input id="autoQuantidade" type="number" min="1" max="9999" value="500">
+    </label>
+    <div class="auto-status">Verificação a cada 15 minutos em cada conta carregada. Se o estoque de Great Potion estiver abaixo do mínimo, o app compra a quantidade definida. A compra exige Gold suficiente. A automação fica desativada até você ativá-la.</div>
+    <div id="autoUltimoStatus" class="auto-status">Ainda não houve verificação.</div>
+    <div class="auto-acoes"><button type="button" id="autoFechar">Fechar</button><button type="submit">Salvar configurações</button></div>
+  </form>
+</dialog>
 <dialog id="proxyDialog">
   <form id="proxyForm" class="proxy-conteudo">
     <h2 id="proxyTitulo">Proxy do grupo</h2>
@@ -668,6 +692,96 @@
     atualizar();
   }
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
+  const autoDialog = document.getElementById('autoDialog');
+  const autoAtivo = document.getElementById('autoAtivo');
+  const autoMinimo = document.getElementById('autoMinimo');
+  const autoQuantidade = document.getElementById('autoQuantidade');
+  const autoUltimoStatus = document.getElementById('autoUltimoStatus');
+  const lerAuto = (k, padrao) => { const n = Number(ler(k, String(padrao))); return Number.isFinite(n) ? n : padrao; };
+  autoAtivo.checked = ler('autoGreatAtivo', 'false') === 'true';
+  autoMinimo.value = lerAuto('autoGreatMinimo', 300);
+  autoQuantidade.value = lerAuto('autoGreatQuantidade', 500);
+  document.getElementById('automacoes').onclick = () => autoDialog.showModal();
+  document.getElementById('autoFechar').onclick = () => autoDialog.close();
+  document.getElementById('autoForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const minimo = Math.max(0, Math.min(999999, Math.floor(Number(autoMinimo.value) || 0)));
+    const quantidade = Math.max(1, Math.min(9999, Math.floor(Number(autoQuantidade.value) || 500)));
+    autoMinimo.value = minimo; autoQuantidade.value = quantidade;
+    gravar('autoGreatAtivo', autoAtivo.checked);
+    gravar('autoGreatMinimo', minimo);
+    gravar('autoGreatQuantidade', quantidade);
+    autoDialog.close();
+    autoUltimoStatus.textContent = autoAtivo.checked ? 'Automação ativada. Primeira verificação em até 15 minutos.' : 'Automação desativada.';
+  });
+
+  let autoExecutando = false;
+  async function executarCompraGreat(painel) {
+    if (!painel.pronto() || !painel.wv || autoExecutando) return 'Conta não pronta ou automação ocupada';
+    const minimo = lerAuto('autoGreatMinimo', 300);
+    const quantidade = lerAuto('autoGreatQuantidade', 500);
+    return painel.wv.executeJavaScript(`(async () => {
+      const pausa = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const texto = el => (el && el.textContent || '').trim();
+      try {
+        const market = document.querySelector('button[data-modal="market"]');
+        if (!market) return 'Market não encontrado';
+        market.click();
+        await pausa(700);
+        const cats = [...document.querySelectorAll('#mk-corpo .mk-cat')];
+        const cat = cats.find(el => /poções/i.test(texto(el)));
+        if (!cat) return 'Categoria Poções não encontrada';
+        cat.click();
+        await pausa(500);
+        const card = document.querySelector('#mk-corpo .mk-card[data-chave="i201"]');
+        if (!card) return 'Great Potion não encontrada';
+        const estoqueEl = card.querySelector('.mk-tem');
+        const estoque = Number((estoqueEl && estoqueEl.getAttribute('data-tem') || texto(estoqueEl).replace(/[^0-9]/g,'')) || 0);
+        if (estoque >= ${minimo}) { document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 'Estoque suficiente: ' + estoque; }
+        const saldoEl = document.querySelector('#mk-saldo');
+        const saldo = Number(texto(saldoEl).replace(/[^0-9]/g,'')) || 0;
+        const custo = ${quantidade} * 150;
+        if (saldo < custo) { document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 'Gold insuficiente (' + saldo + ', necessário ' + custo + ')'; }
+        const input = card.querySelector('.mk-qtd input');
+        const comprar = card.querySelector('.mk-pal-comprar');
+        if (!input || !comprar) return 'Controles de compra não encontrados';
+        input.value = String(${quantidade});
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+        await pausa(150);
+        comprar.click();
+        await pausa(700);
+        const depois = Number((card.querySelector('.mk-tem') && card.querySelector('.mk-tem').getAttribute('data-tem')) || 0);
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        return 'Compra acionada: ' + estoque + ' → ' + (depois || (estoque + ${quantidade})) + ' Great Potions';
+      } catch (e) {
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        return 'Erro: ' + (e.message || e);
+      }
+    })()`);
+  }
+  async function verificarGreatPotion() {
+    if (ler('autoGreatAtivo','false') !== 'true' || autoExecutando) return;
+    autoExecutando = true;
+    const prontas = paineis.filter(p => p.pronto());
+    const resultados = [];
+    try {
+      for (const painel of prontas) {
+        try {
+          const resultado = await executarCompraGreat(painel);
+          resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': ' + resultado);
+        } catch (e) {
+          resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': falha - ' + (e.message || e));
+        }
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+      autoUltimoStatus.textContent = new Date().toLocaleString('pt-BR') + ' — ' + (resultados.length ? resultados.join(' | ') : 'Nenhuma conta carregada.');
+    } finally {
+      autoExecutando = false;
+    }
+  }
+  setInterval(verificarGreatPotion, 15 * 60 * 1000);
+
   setInterval(atualizar, 8000);
   document.getElementById('diag').onclick = async (e) => {
     if (!paineis.length) return;
