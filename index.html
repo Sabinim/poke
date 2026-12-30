@@ -30,8 +30,13 @@
   .barra input { flex: 1 1 70px; width: 70px; min-width: 0; background: transparent; border: 0; color: inherit; font-weight: 600; outline: none; }
   .barra button { padding: 3px 6px; font-size: 11px; }
   webview { flex: 1; min-height: 0; width: 100%; }
-  #info { position: absolute; inset: 0; z-index: 10; background: #0d1117; overflow: auto; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
+  #info { position: absolute; inset: 0; z-index: 10; background: #0d1117; overflow: auto; padding: 8px; display: block; }
   #info[hidden] { display: none; }
+  .info-grupo { margin-bottom: 14px; }
+  .info-grupo-titulo { color: #d29922; font-weight: 700; margin: 2px 0 7px; }
+  .info-contas { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+  .conta-vazia { align-items: center; justify-content: center; gap: 10px; color: #9da7b3; border-style: dashed; }
+  .conta-vazia button { font-size: 18px; min-width: 38px; min-height: 32px; }
   .cartao { border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
   .cartao.principal { border-color: #d29922; }
   .cartao pre { font: 12px ui-monospace, monospace; white-space: pre-wrap; color: #9da7b3; }
@@ -111,6 +116,40 @@
     return b;
   };
 
+  function criarSlotVazio(grupoId, slot) {
+    const vazio = document.createElement('section');
+    vazio.className = 'painel conta-vazia' + (slot === 1 ? ' principal' : '');
+    const rotulo = document.createElement('span');
+    rotulo.textContent = slot === 1 ? 'Conta principal fechada' : 'Fake ' + (slot - 1) + ' fechada';
+    const adicionar = criarBotao('+', 'restaurar', 'Criar novamente uma conta neste espaço');
+    adicionar.addEventListener('click', async () => {
+      adicionar.disabled = true;
+      adicionar.textContent = '...';
+      const novoEl = criarPainel(grupoId, slot);
+      vazio.replaceWith(novoEl);
+      const novoPainel = paineis.find(p => p.el === novoEl);
+      try {
+        const config = await window.pokeAPI.inicializarGrupo(String(grupoId));
+        proxiesPorGrupo.set(String(grupoId), config);
+        novoPainel.iniciar();
+      } catch (erro) {
+        alert('Não foi possível preparar a conta.\n\n' + (erro.message || erro));
+      }
+      atualizar();
+    });
+    vazio.append(rotulo, adicionar);
+    return vazio;
+  }
+
+  function fecharPainel(painel) {
+    if (!painel) return;
+    painel.el.classList.remove('ampliado');
+    const indice = paineis.indexOf(painel);
+    if (indice >= 0) paineis.splice(indice, 1);
+    painel.el.replaceWith(criarSlotVazio(String(painel.grupoId), painel.slot));
+    atualizar();
+  }
+
   function criarPainel(grupoId, slot) {
     const principal = slot === 1;
     const primeiroGrupo = String(grupoId) === '1';
@@ -138,6 +177,9 @@
     barra.appendChild(criarBotao('Recarregar', 'recarregar'));
     const ampliarBtn = criarBotao('Ampliar', 'ampliar');
     barra.appendChild(ampliarBtn);
+    const fecharBtn = criarBotao('X', 'fechar', 'Fechar somente esta conta');
+    fecharBtn.classList.add('perigo');
+    barra.appendChild(fecharBtn);
     el.appendChild(barra);
 
     const wv = document.createElement('webview');
@@ -245,11 +287,13 @@
         const liga = !el.classList.contains('ampliado');
         paineis.forEach((p) => {
           p.el.classList.remove('ampliado');
-          p.el.querySelector('[data-a=ampliar]').textContent = 'Ampliar';
+          const botaoAmpliar = p.el.querySelector('[data-a=ampliar]');
+          if (botaoAmpliar) botaoAmpliar.textContent = 'Ampliar';
         });
         el.classList.toggle('ampliado', liga);
         ampliarBtn.textContent = liga ? 'Voltar' : 'Ampliar';
       }
+      if (a === 'fechar') fecharPainel(painel);
     });
 
     const painel = {
@@ -542,9 +586,23 @@
       const dados = [];
       for (const painel of paineis) dados.push(await lerConta(painel));
       info.replaceChildren();
-      dados.forEach((d, i) => {
-        const p = paineis[i];
-        const c = novo('div', '', info);
+      const dadosPorPainel = new Map(paineis.map((p, i) => [p, dados[i]]));
+      const ordemGrupos = new Map(gruposIds.map((id, i) => [String(id), i]));
+      const ordenados = [...paineis].sort((a, b) =>
+        (ordemGrupos.get(String(a.grupoId)) ?? 9999) - (ordemGrupos.get(String(b.grupoId)) ?? 9999) || a.slot - b.slot
+      );
+      info.replaceChildren();
+      for (const grupoId of gruposIds) {
+        const membros = ordenados.filter(p => String(p.grupoId) === String(grupoId));
+        if (!membros.length) continue;
+        const secao = novo('section', '', info);
+        secao.className = 'info-grupo';
+        novo('div', 'Grupo ' + grupoId + ' · Principal + 3 fakes', secao).className = 'info-grupo-titulo';
+        const gradeInfo = novo('div', '', secao);
+        gradeInfo.className = 'info-contas';
+        for (const p of membros) {
+        const d = dadosPorPainel.get(p);
+        const c = novo('div', '', gradeInfo);
         c.className = 'cartao' + (p.principal ? ' principal' : '');
         novo('b', 'Grupo ' + p.grupoId + ' · ' + p.nome.value + (d && d.nick ? ' · ' + d.nick : ''), c);
         const temDadosDaConta = !!(d && (d.nivel || d.hunt || d.bolas || d.pocoes || (d.equipe && d.equipe.length)));
@@ -570,7 +628,8 @@
           mostrar(false);
           if (!p.el.classList.contains('ampliado')) p.el.querySelector('[data-a=ampliar]').click();
         };
-      });
+        }
+      }
     } finally {
       lendo = false;
     }
