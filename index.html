@@ -706,7 +706,7 @@
         if (!painel.pronto()) continue;
         try {
           const dados = await lerConta(painel);
-          if (dados && dados.sessao) {
+          if (dados && dados.sessaoAberta) {
             sessoesAbertasPeloApp.add(painel);
             continue;
           }
@@ -735,7 +735,7 @@
         if (!painel.pronto()) continue;
         try {
           const dados = await lerConta(painel);
-          if (!dados || !dados.sessao) continue;
+          if (!dados || !dados.sessaoAberta) continue;
           await painel.wv.executeJavaScript(`(() => {
             const botao = document.querySelector('#cena-sessao');
             if (!botao) return false;
