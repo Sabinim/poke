@@ -100,13 +100,16 @@
   <form id="autoForm" class="auto-conteudo">
     <h2>Compra automática · Great Potion</h2>
     <label class="proxy-ativo"><input id="autoAtivo" type="checkbox"> Ativar compra automática</label>
+    <label class="auto-campo">Nível mínimo da conta
+      <input id="autoNivelMinimo" type="number" min="1" max="999" value="26">
+    </label>
     <label class="auto-campo">Estoque mínimo
       <input id="autoMinimo" type="number" min="0" max="999999" value="300">
     </label>
     <label class="auto-campo">Quantidade por compra
       <input id="autoQuantidade" type="number" min="1" max="9999" value="500">
     </label>
-    <div class="auto-status">Verificação a cada 15 minutos em cada conta carregada. Se o estoque de Great Potion estiver abaixo do mínimo, o app compra a quantidade definida. A compra exige Gold suficiente. A automação fica desativada até você ativá-la.</div>
+    <div class="auto-status">Verificação a cada 15 minutos. Somente contas acima do nível mínimo configurado serão verificadas. Se o estoque de Great Potion estiver abaixo do mínimo, o app compra a quantidade definida. A compra exige Gold suficiente.</div>
     <div id="autoUltimoStatus" class="auto-status">Ainda não houve verificação.</div>
     <div class="auto-acoes"><button type="button" id="autoFechar">Fechar</button><button type="submit">Salvar configurações</button></div>
   </form>
@@ -694,21 +697,25 @@
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
   const autoDialog = document.getElementById('autoDialog');
   const autoAtivo = document.getElementById('autoAtivo');
+  const autoNivelMinimo = document.getElementById('autoNivelMinimo');
   const autoMinimo = document.getElementById('autoMinimo');
   const autoQuantidade = document.getElementById('autoQuantidade');
   const autoUltimoStatus = document.getElementById('autoUltimoStatus');
   const lerAuto = (k, padrao) => { const n = Number(ler(k, String(padrao))); return Number.isFinite(n) ? n : padrao; };
   autoAtivo.checked = ler('autoGreatAtivo', 'false') === 'true';
+  autoNivelMinimo.value = lerAuto('autoGreatNivelMinimo', 26);
   autoMinimo.value = lerAuto('autoGreatMinimo', 300);
   autoQuantidade.value = lerAuto('autoGreatQuantidade', 500);
   document.getElementById('automacoes').onclick = () => autoDialog.showModal();
   document.getElementById('autoFechar').onclick = () => autoDialog.close();
   document.getElementById('autoForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    const nivelMinimo = Math.max(1, Math.min(999, Math.floor(Number(autoNivelMinimo.value) || 26)));
     const minimo = Math.max(0, Math.min(999999, Math.floor(Number(autoMinimo.value) || 0)));
     const quantidade = Math.max(1, Math.min(9999, Math.floor(Number(autoQuantidade.value) || 500)));
-    autoMinimo.value = minimo; autoQuantidade.value = quantidade;
+    autoNivelMinimo.value = nivelMinimo; autoMinimo.value = minimo; autoQuantidade.value = quantidade;
     gravar('autoGreatAtivo', autoAtivo.checked);
+    gravar('autoGreatNivelMinimo', nivelMinimo);
     gravar('autoGreatMinimo', minimo);
     gravar('autoGreatQuantidade', quantidade);
     autoDialog.close();
@@ -766,10 +773,22 @@
     const prontas = paineis.filter(p => p.pronto());
     const resultados = [];
     try {
+      const nivelMinimo = lerAuto('autoGreatNivelMinimo', 26);
       for (const painel of prontas) {
         try {
+          // Lê o nível antes de abrir o Market; contas sem dados ou abaixo do limite são ignoradas.
+          const dadosConta = await lerConta(painel);
+          const nivel = Number(dadosConta && dadosConta.nivel);
+          if (!Number.isFinite(nivel) || nivel <= 0) {
+            resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': nível não identificado; compra ignorada');
+            continue;
+          }
+          if (nivel < nivelMinimo) {
+            resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': nível ' + nivel + ' — abaixo do mínimo ' + nivelMinimo + '; ignorada');
+            continue;
+          }
           const resultado = await executarCompraGreat(painel);
-          resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': ' + resultado);
+          resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ' (Nv ' + nivel + '): ' + resultado);
         } catch (e) {
           resultados.push('G' + painel.grupoId + ' · ' + painel.nome.value + ': falha - ' + (e.message || e));
         }
