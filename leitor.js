@@ -14,8 +14,19 @@ function lerTela() {
   const equipe = bloco(/^equipe\b/i, /Nv\s*\d+/i);
   const auto = bloco(/^automa[cç][oõ]es$/i, /bolas/i);
   const conta = (nome) => (auto.match(new RegExp('([\\d.,]+[KMB]?)\\s*' + nome, 'i')) || [])[1] || '';
-  // janela "Sessao" do jogo: so da para ler enquanto ela estiver aberta
-  const ls = linhas(bloco(/^sess[aã]o$/i, /abatidos/i));
+  // Identifica a janela da sessão somente quando ela está realmente visível.
+  // O texto pode continuar no DOM mesmo depois de a janela ser fechada.
+  const elementoSessao = (() => {
+    let el = todos.find((e) => /^sess[aã]o$/i.test(txt(e)) && ![...e.children].some((c) => /^sess[aã]o$/i.test(txt(c))));
+    for (let i = 0; el && i < 6; i++, el = el.parentElement) {
+      if (/abatidos/i.test(txt(el))) return el;
+    }
+    return null;
+  })();
+  const estiloSessao = elementoSessao ? window.getComputedStyle(elementoSessao) : null;
+  const sessaoAberta = !!(elementoSessao && elementoSessao.getClientRects().length &&
+    estiloSessao.display !== 'none' && estiloSessao.visibility !== 'hidden' && Number(estiloSessao.opacity) !== 0);
+  const ls = linhas(sessaoAberta ? txt(elementoSessao) : '');
   const item = (rotulo) => {
     const i = ls.findIndex((l) => rotulo.test(l));
     if (i < 0) return null;
@@ -39,6 +50,7 @@ function lerTela() {
   } : null;
   return {
     sessao,
+    sessaoAberta,
     nick: iNv > 0 ? perfil[iNv - 1] : '',
     nivel: iNv >= 0 ? perfil[iNv].match(/\d+/)[0] : '',
     xp: (perfil.join(' ').match(/[\d.,]+\s*%/) || [''])[0],
