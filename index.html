@@ -696,12 +696,39 @@
       lendo = false;
     }
   }
+  async function prepararEstatisticasSessao() {
+    if (lendo) return;
+    lendo = true;
+    try {
+      // Abre a estatística em cada conta antes de ler os dados da sessão.
+      for (const painel of paineis) {
+        if (!painel.pronto()) continue;
+        try {
+          const dados = await lerConta(painel);
+          if (dados && dados.sessao) continue;
+          await painel.wv.executeJavaScript(`(() => {
+            const botao = document.querySelector('#cena-sessao');
+            if (!botao) return false;
+            botao.click();
+            return true;
+          })()`);
+          await new Promise(resolve => setTimeout(resolve, 200));
+        } catch (e) {
+          // Uma conta com erro não impede a abertura das estatísticas nas demais.
+        }
+      }
+    } finally {
+      lendo = false;
+    }
+    atualizar();
+  }
   function mostrar(sim) {
     info.hidden = !sim;
     // Esconde os jogos enquanto o painel de informações estiver aberto para reduzir atividade em segundo plano.
     grade.hidden = sim;
     document.getElementById('modo').textContent = sim ? 'Ver jogos' : 'Só informações';
-    atualizar();
+    if (sim) prepararEstatisticasSessao();
+    else atualizar();
   }
   document.getElementById('modo').onclick = () => mostrar(info.hidden);
   const autoDialog = document.getElementById('autoDialog');
