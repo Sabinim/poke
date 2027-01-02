@@ -216,6 +216,12 @@
     fpsBadge.className = 'fps-conta';
     fpsBadge.textContent = 'FPS: --';
     barra.appendChild(fpsBadge);
+    const pingBadge = document.createElement('span');
+    pingBadge.className = 'fps-conta';
+    pingBadge.style.color = '#79c0ff';
+    pingBadge.textContent = 'Ping: --';
+    pingBadge.title = 'Latência HTTP medida dentro desta conta, passando pela conexão configurada para ela.';
+    barra.appendChild(pingBadge);
     const somBtn = criarBotao('Som ligado', 'som');
     barra.appendChild(somBtn);
     barra.appendChild(criarBotao('Recarregar', 'recarregar'));
@@ -242,6 +248,29 @@
       aplicarZoom();
       wv.setAudioMuted(mudo);
       wv.executeJavaScript(`(() => {
+        // Mede a latência de uma requisição leve dentro deste webview.
+        // Como a requisição sai pela sessão do webview, ela usa o proxy do grupo.
+        if (!window.__pokePingMonitorAtivo) {
+          window.__pokePingMonitorAtivo = true;
+          window.__pokePingAtual = null;
+          const medirPing = async () => {
+            const inicioPing = performance.now();
+            const controlador = new AbortController();
+            const limite = setTimeout(() => controlador.abort(), 7000);
+            try {
+              await fetch('/favicon.ico?poke_ping=' + Date.now(), {
+                method: 'GET', cache: 'no-store', credentials: 'omit', signal: controlador.signal
+              });
+              window.__pokePingAtual = Math.round(performance.now() - inicioPing);
+            } catch {
+              window.__pokePingAtual = null;
+            } finally {
+              clearTimeout(limite);
+            }
+          };
+          medirPing();
+          setInterval(medirPing, 15000);
+        }
         if (window.__pokeFpsMonitorAtivo) return;
         window.__pokeFpsMonitorAtivo = true;
 
@@ -341,7 +370,7 @@
     });
 
     const painel = {
-      el, wv, nome, grupoId, slot, principal, sufixo, fpsBadge, fps: null,
+      el, wv, nome, grupoId, slot, principal, sufixo, fpsBadge, pingBadge, fps: null, ping: null,
       pronto: () => pronto,
       iniciar,
       recarregar: () => { if (pronto) wv.reload(); else iniciar(); }
@@ -484,16 +513,22 @@
       for (const painel of paineis) {
         if (!painel.pronto()) {
           painel.fps = null;
+          painel.ping = null;
           painel.fpsBadge.textContent = 'FPS: --';
+          painel.pingBadge.textContent = 'Ping: --';
           continue;
         }
         try {
-          const valor = await painel.wv.executeJavaScript('window.__pokeFpsAtual ?? null');
-          painel.fps = Number.isFinite(valor) ? valor : null;
+          const valores = await painel.wv.executeJavaScript('({ fps: window.__pokeFpsAtual ?? null, ping: window.__pokePingAtual ?? null })');
+          painel.fps = Number.isFinite(valores && valores.fps) ? valores.fps : null;
+          painel.ping = Number.isFinite(valores && valores.ping) ? valores.ping : null;
           painel.fpsBadge.textContent = painel.fps === null ? 'FPS: --' : 'FPS: ' + painel.fps;
+          painel.pingBadge.textContent = painel.ping === null ? 'Ping: --' : 'Ping: ' + painel.ping + ' ms';
         } catch {
           painel.fps = null;
+          painel.ping = null;
           painel.fpsBadge.textContent = 'FPS: --';
+          painel.pingBadge.textContent = 'Ping: --';
         }
       }
       const medidos = paineis.filter(p => Number.isFinite(p.fps) && p.fps > 0);
